@@ -59,7 +59,7 @@ export default function LoginPage() {
               {branding.app_name}
             </h1>
             <p className="text-xs text-slate-500">
-              Portal Kontrol Presensi • Super Admin &amp; Admin Web
+              Pantau kehadiran dan kelola akun.
             </p>
           </div>
         </div>
@@ -116,7 +116,7 @@ export default function LoginPage() {
             disabled={loading}
             className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold rounded-lg text-sm transition cursor-pointer"
           >
-            {loading ? "Memverifikasi..." : "Masuk ke Dashboard"}
+            {loading ? "Memverifikasi…" : "Masuk"}
           </button>
         </form>
       </div>

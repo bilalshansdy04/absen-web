@@ -127,7 +127,7 @@ export function ConfigurationClient() {
           <span className="mt-1 flex items-center gap-3"><input type="color" value={color} onChange={(event) => setColor(event.target.value)} className="h-11 w-16 cursor-pointer rounded border border-slate-300" /><input value={color} onChange={(event) => setColor(event.target.value)} pattern="#[0-9a-fA-F]{6}" className="w-32 rounded-lg border border-slate-300 px-3 py-2.5 font-mono text-slate-900" /></span>
           <span className="block mt-1 text-xs font-normal text-slate-500">Pilih warna gelap agar teks putih terbaca.</span>
         </label>
-        <div className="rounded-lg border border-slate-200 p-4 flex items-center gap-3" style={{ borderLeftColor: color, borderLeftWidth: 4 }}>
+        <div className="rounded-lg border border-slate-200 p-4 flex items-center gap-3" style={{ backgroundColor: background, borderLeftColor: color, borderLeftWidth: 4 }}>
           {branding?.logo_url ? <Image unoptimized src={`${branding.logo_url}?v=${encodeURIComponent(branding.updated_at || "")}`} alt="Pratinjau logo" width={48} height={48} className="size-12 rounded-lg object-cover" /> : <span className="size-12 rounded-lg flex items-center justify-center text-white font-bold" style={{ backgroundColor: color }}>P</span>}
           <div><div className="font-semibold text-slate-900">{name || "Nama aplikasi"}</div><div className="text-xs text-slate-500">Pratinjau web dan mobile</div></div>
         </div>

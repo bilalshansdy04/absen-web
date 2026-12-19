@@ -121,9 +121,9 @@ export function SettingsClient() {
     <div className="space-y-6 max-w-3xl">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Pengaturan API Channel Telegram Bot
-          </h1>
+          <h2 className="text-lg font-semibold text-slate-900">
+            Koneksi Telegram
+          </h2>
           <p className="text-sm text-slate-500">
             Atur Bot Token dan Private Channel ID sebagai penyimpanan foto
             presensi gratis (khusus System Custodian)
@@ -201,6 +201,7 @@ export function SettingsClient() {
                 <button
                   type="button"
                   onClick={() => setShowToken((v) => !v)}
+                  aria-label={showToken ? "Sembunyikan token" : "Tampilkan token"}
                   className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
                 >
                   {showToken ? (
