@@ -2,10 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import { ShieldCheck, Lock, User, AlertCircle } from "lucide-react";
+import { useBranding } from "@/components/BrandingProvider";
 
 export default function LoginPage() {
   const router = useRouter();
+  const branding = useBranding();
   const [employeeCode, setEmployeeCode] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -49,11 +52,11 @@ export default function LoginPage() {
       <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
         <div className="flex items-center gap-3 mb-6">
           <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
-            <ShieldCheck className="w-6 h-6" />
+            {branding.logo_url ? <Image unoptimized src={`${branding.logo_url}?v=${encodeURIComponent(branding.updated_at || "")}`} alt="" width={40} height={40} className="size-10 rounded-lg object-cover" /> : <ShieldCheck className="w-6 h-6" aria-hidden="true" />}
           </div>
           <div>
             <h1 className="text-xl font-bold text-slate-900">
-              CN Presensi
+              {branding.app_name}
             </h1>
             <p className="text-xs text-slate-500">
               Portal Kontrol Presensi • Super Admin &amp; Admin Web
@@ -77,6 +80,9 @@ export default function LoginPage() {
               <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
               <input
                 type="text"
+                name="employee_code"
+                autoComplete="username"
+                spellCheck={false}
                 required
                 value={employeeCode}
                 onChange={(e) => setEmployeeCode(e.target.value)}
@@ -94,6 +100,8 @@ export default function LoginPage() {
               <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
               <input
                 type="password"
+                name="password"
+                autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

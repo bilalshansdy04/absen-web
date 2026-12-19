@@ -192,8 +192,8 @@ export function DashboardClient({
           },
           {
             href: "/settings",
-            title: "API Channel Telegram",
-            desc: "Atur Bot Token, Channel ID & uji koneksi penyimpanan",
+            title: "Pengaturan aplikasi",
+            desc: "Atur tampilan, penyimpanan foto, dan Telegram",
             icon: Send,
             color: "bg-amber-50 text-amber-700",
           },
@@ -205,11 +205,10 @@ export function DashboardClient({
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">
-          Selamat Datang, {user.full_name}
+          Presensi hari ini
         </h1>
         <p className="text-sm text-slate-500">
-          {user.role_label} • Ringkasan Presensi Tanggal {todayDate} (Reset
-          04:00 WIB)
+          {todayDate} · {user.role_label} · Data diperbarui setiap hari pukul 04.00 WIB
         </p>
       </div>
 

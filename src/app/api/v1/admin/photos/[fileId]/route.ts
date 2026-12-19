@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole, WEB_ADMIN_ROLES } from "@/lib/auth";
-import { fetchTelegramFile } from "@/lib/telegram";
+import { readFile } from "@/lib/storage";
+import { ensureDb } from "@/lib/db";
 
 export async function GET(
   req: NextRequest,
@@ -15,12 +16,19 @@ export async function GET(
   }
 
   try {
-    const { buffer, contentType } = await fetchTelegramFile(fileId);
+    const db = await ensureDb();
+    const found = await db.execute({
+      sql: `SELECT id FROM attendance_logs WHERE check_in_tg_file_id = ? OR check_out_tg_file_id = ?
+            UNION ALL SELECT id FROM deleted_attendance_logs WHERE check_in_tg_file_id = ? OR check_out_tg_file_id = ? LIMIT 1`,
+      args: [fileId, fileId, fileId, fileId],
+    });
+    if (found.rows.length === 0) return NextResponse.json({ error: "Foto tidak ditemukan." }, { status: 404 });
+    const { buffer, contentType } = await readFile(fileId);
     return new NextResponse(buffer, {
       status: 200,
       headers: {
         "Content-Type": contentType,
-        "Cache-Control": "public, max-age=86400, immutable",
+        "Cache-Control": "private, max-age=86400",
       },
     });
   } catch (error) {

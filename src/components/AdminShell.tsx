@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
@@ -15,6 +16,7 @@ import {
   LogOut,
   ShieldCheck,
 } from "lucide-react";
+import { useBranding } from "./BrandingProvider";
 
 export interface AdminSessionUser {
   id: string;
@@ -37,6 +39,7 @@ export function AdminShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const branding = useBranding();
   const router = useRouter();
   const [navigatingTo, setNavigatingTo] = useState<string | null>(null);
 
@@ -54,7 +57,7 @@ export function AdminShell({
     ...(user.role_code === "sys_custodian"
       ? [
           { href: "/logs/deleted", label: "Histori Terhapus", icon: Trash2 },
-          { href: "/settings", label: "API Channel Telegram", icon: Send },
+          { href: "/settings", label: "Pengaturan", icon: Send },
         ]
       : []),
   ];
@@ -67,13 +70,14 @@ export function AdminShell({
 
   return (
     <div className="min-h-screen md:h-screen md:overflow-hidden w-full bg-slate-50 flex flex-col md:flex-row">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-slate-900">Lewati navigasi</a>
       <aside className="w-full md:w-64 md:h-screen md:overflow-y-auto bg-slate-900 text-slate-100 flex flex-col shrink-0">
         <div className="p-5 border-b border-slate-800 flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-emerald-500 text-slate-950 flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-5 h-5" />
+            {branding.logo_url ? <Image unoptimized src={`${branding.logo_url}?v=${encodeURIComponent(branding.updated_at || "")}`} alt="" width={32} height={32} className="w-8 h-8 rounded-md object-cover" /> : <ShieldCheck className="w-5 h-5" aria-hidden="true" />}
           </div>
           <div className="min-w-0">
-            <div className="font-bold text-sm truncate">CN Presensi</div>
+            <div className="font-bold text-sm truncate">{branding.app_name}</div>
             <div className="text-xs text-slate-400 truncate">Admin Portal</div>
           </div>
         </div>
@@ -133,7 +137,7 @@ export function AdminShell({
       </aside>
 
       <div className="flex-1 min-w-0 relative flex flex-col md:h-screen md:overflow-hidden bg-slate-50">
-        <main className="flex-1 min-w-0 overflow-y-auto p-4 md:p-8">
+        <main id="main-content" className="flex-1 min-w-0 overflow-y-auto p-4 md:p-8">
           <div className="max-w-7xl mx-auto w-full">{children}</div>
         </main>
       </div>

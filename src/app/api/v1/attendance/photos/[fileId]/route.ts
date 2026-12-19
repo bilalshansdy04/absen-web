@@ -5,7 +5,7 @@ import {
   MOBILE_WORKER_ROLES,
   requireRole,
 } from "@/lib/auth";
-import { fetchTelegramFile } from "@/lib/telegram";
+import { readFile } from "@/lib/storage";
 
 export async function GET(
   req: NextRequest,
@@ -37,7 +37,7 @@ export async function GET(
   }
 
   try {
-    const { buffer, contentType } = await fetchTelegramFile(fileId);
+    const { buffer, contentType } = await readFile(fileId);
     return new NextResponse(buffer, {
       status: 200,
       headers: {

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { getBranding } from "@/lib/branding";
+import { BrandingProvider } from "@/components/BrandingProvider";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -12,18 +14,26 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "CN Presensi — Admin Portal",
-  description: "Sistem Presensi CN Presensi (Web Admin & Mobile)",
-};
+export const dynamic = "force-dynamic";
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export async function generateMetadata(): Promise<Metadata> {
+  const branding = await getBranding();
+  return {
+    title: branding.app_name,
+    description: `Sistem Presensi ${branding.app_name}`,
+    icons: { icon: branding.logo_url ? `${branding.logo_url}?v=${encodeURIComponent(branding.updated_at || "")}` : "/favicon.ico" },
+  };
+}
+
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const branding = await getBranding();
   return (
     <html
-      lang="en"
+      lang="id"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      style={{ "--brand-primary": branding.primary_color, "--brand-background": branding.background_color } as React.CSSProperties}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col"><BrandingProvider initial={branding}>{children}</BrandingProvider></body>
     </html>
   );
 }

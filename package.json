@@ -9,9 +9,11 @@
     "lint": "eslint",
     "db:push:dev": "node scripts/db-push.mjs --env=dev",
     "db:push:prod": "node scripts/db-push.mjs --env=prod",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:storage": "node --test test/storage-ref.test.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1194.0",
     "@libsql/client": "^0.18.0",
     "bcryptjs": "^3.0.3",
     "jose": "^6.2.18",

@@ -8,7 +8,7 @@ import {
   getWibIsoString,
 } from "@/lib/time";
 import { burnAttendanceWatermark } from "@/lib/watermark";
-import { sendTelegramDocument } from "@/lib/telegram";
+import { storeFile } from "@/lib/storage";
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024; // 4 MB (aman di bawah limit 4.5 MB Vercel)
 
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
     const filename = `IN_${auth.user.employee_code}_${todayDate}.jpg`;
     const caption = `[CHECK-IN] ${auth.user.full_name} (${auth.user.employee_code})\n${displayTime}\n${address || "-"} (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
 
-    const { fileId } = await sendTelegramDocument(
+    const fileId = await storeFile(
       watermarked,
       filename,
       caption

@@ -2,7 +2,13 @@
 
 :root {
   color-scheme: light;
-  --background: #f8fafc;
+  --brand-primary: #059669;
+  --brand-background: #f8fafc;
+  --color-slate-50: var(--brand-background);
+  --color-emerald-500: var(--brand-primary);
+  --color-emerald-600: var(--brand-primary);
+  --color-emerald-700: var(--brand-primary);
+  --background: var(--brand-background);
   --foreground: #0f172a;
 }
 
@@ -20,6 +26,22 @@ body {
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
   min-height: 100%;
   width: 100%;
+}
+
+:where(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+button:not(:disabled) { cursor: pointer; touch-action: manipulation; }
+button:not(:disabled):hover { filter: brightness(0.96); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Responsive Table (modern-web-guidance: responsive-table) */
@@ -102,8 +124,7 @@ dialog.photo-dialog::backdrop {
 
 progress.loading-spinner:indeterminate::-webkit-progress-bar,
 progress.loading-spinner:indeterminate::-webkit-progress-value,
-progress.loading-spinner:indeterminate::-moz-progress-bar,
-progress.loading-spinner:indeterminate::slider-fill {
+progress.loading-spinner:indeterminate::-moz-progress-bar {
   display: none;
   background: none;
 }
