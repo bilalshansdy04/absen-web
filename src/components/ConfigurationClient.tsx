@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import type { Branding } from "@/lib/branding";
 import type { StorageProvider } from "@/lib/storage";
+import { DEFAULT_PRIMARY_COLOR } from "@/lib/branding-colors";
 
 const providerLabels: Record<StorageProvider, string> = {
   telegram: "Telegram",
@@ -19,7 +20,7 @@ interface StorageState {
 export function ConfigurationClient() {
   const [branding, setBranding] = useState<Branding | null>(null);
   const [name, setName] = useState("");
-  const [color, setColor] = useState("#059669");
+  const [color, setColor] = useState(DEFAULT_PRIMARY_COLOR);
   const [background, setBackground] = useState("#F8FAFC");
   const [storage, setStorage] = useState<StorageState | null>(null);
   const [selected, setSelected] = useState<StorageProvider>("telegram");

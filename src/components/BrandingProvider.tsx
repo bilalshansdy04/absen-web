@@ -2,8 +2,9 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import type { Branding } from "@/lib/branding";
+import { DEFAULT_PRIMARY_COLOR } from "@/lib/branding-colors";
 
-const BrandingContext = createContext<Branding>({ app_name: "CN Presensi", primary_color: "#059669", background_color: "#F8FAFC", logo_url: null, updated_at: null });
+const BrandingContext = createContext<Branding>({ app_name: "CN Presensi", primary_color: DEFAULT_PRIMARY_COLOR, background_color: "#F8FAFC", logo_url: null, updated_at: null });
 
 export function BrandingProvider({ initial, children }: { initial: Branding; children: React.ReactNode }) {
   const [branding, setBranding] = useState(initial);
