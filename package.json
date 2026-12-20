@@ -10,7 +10,7 @@
     "db:push:dev": "node scripts/db-push.mjs --env=dev",
     "db:push:prod": "node scripts/db-push.mjs --env=prod",
     "test:e2e": "playwright test",
-    "test:storage": "node --test test/storage-ref.test.mjs",
+    "test:storage": "node --test test/storage-ref.test.mjs test/r2-credentials.test.mjs",
     "test:branding": "node --test test/branding-colors.test.mjs"
   },
   "dependencies": {

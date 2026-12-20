@@ -15,6 +15,7 @@ const providerLabels: Record<StorageProvider, string> = {
 interface StorageState {
   active: StorageProvider;
   configured: Record<StorageProvider, boolean>;
+  r2: { endpoint: string; bucket: string; region: string; source: "saved" | "env" } | null;
 }
 
 export function ConfigurationClient() {
@@ -25,6 +26,10 @@ export function ConfigurationClient() {
   const [storage, setStorage] = useState<StorageState | null>(null);
   const [selected, setSelected] = useState<StorageProvider>("telegram");
   const [tested, setTested] = useState<StorageProvider | null>(null);
+  const [r2Endpoint, setR2Endpoint] = useState("");
+  const [r2Bucket, setR2Bucket] = useState("");
+  const [r2AccessKey, setR2AccessKey] = useState("");
+  const [r2SecretKey, setR2SecretKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -39,6 +44,8 @@ export function ConfigurationClient() {
       setBackground(brand.background_color);
       setStorage(store);
       setSelected(store.active);
+      setR2Endpoint(store.r2?.endpoint || "");
+      setR2Bucket(store.r2?.bucket || "");
     }).catch(() => setMessage("Pengaturan belum dapat dimuat."));
   }, []);
 
@@ -108,6 +115,22 @@ export function ConfigurationClient() {
     }
   }
 
+  async function saveR2(event: React.FormEvent) {
+    event.preventDefault();
+    const data = await send("/api/v1/admin/settings/storage", "PATCH", JSON.stringify({
+      endpoint: r2Endpoint, bucket: r2Bucket, accessKeyId: r2AccessKey, secretAccessKey: r2SecretKey,
+    }), { "Content-Type": "application/json" });
+    if (data) {
+      setStorage(data);
+      setR2Endpoint(data.r2.endpoint);
+      setR2Bucket(data.r2.bucket);
+      setR2AccessKey("");
+      setR2SecretKey("");
+      setTested("r2");
+      setMessage(data.message);
+    }
+  }
+
   return <div className="max-w-3xl space-y-6 mb-8">
     <div>
       <h1 className="text-2xl font-bold text-slate-900">Pengaturan aplikasi</h1>
@@ -147,7 +170,24 @@ export function ConfigurationClient() {
           <span className="text-xs text-slate-600">{storage?.active === provider ? "Aktif" : storage?.configured[provider] ? "Siap diuji" : "Belum dikonfigurasi"}</span>
         </label>)}
       </fieldset>
-      <p className="text-xs text-slate-600">Kredensial R2/S3 diatur di environment Vercel. Kunci rahasia tidak dikirim ke browser.</p>
+      {selected === "r2" && <form onSubmit={saveR2} className="space-y-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
+        <div><h3 className="text-sm font-semibold text-slate-900">Konfigurasi Cloudflare R2</h3><p className="mt-1 text-xs text-slate-600">Koneksi diuji sebelum disimpan. Kunci yang sudah disimpan tidak ditampilkan kembali.</p></div>
+        <label className="block text-sm font-medium text-slate-700">Endpoint R2
+          <input type="url" required value={r2Endpoint} onChange={(event) => { setR2Endpoint(event.target.value); setTested(null); }} placeholder="https://<account-id>.r2.cloudflarestorage.com" className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+        </label>
+        <label className="block text-sm font-medium text-slate-700">Nama bucket
+          <input required value={r2Bucket} onChange={(event) => { setR2Bucket(event.target.value); setTested(null); }} autoComplete="off" className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+        </label>
+        <label className="block text-sm font-medium text-slate-700">Access Key ID
+          <input value={r2AccessKey} onChange={(event) => { setR2AccessKey(event.target.value); setTested(null); }} required={!storage?.configured.r2} autoComplete="off" placeholder={storage?.configured.r2 ? "Kosongkan untuk memakai kunci tersimpan" : "Masukkan Access Key ID"} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+        </label>
+        <label className="block text-sm font-medium text-slate-700">Secret Access Key
+          <input type="password" value={r2SecretKey} onChange={(event) => { setR2SecretKey(event.target.value); setTested(null); }} required={!storage?.configured.r2} autoComplete="new-password" placeholder={storage?.configured.r2 ? "Kosongkan untuk memakai kunci tersimpan" : "Masukkan Secret Access Key"} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+        </label>
+        <p className="text-xs text-slate-600">{storage?.r2 ? `Tersimpan dari ${storage.r2.source === "saved" ? "pengaturan admin" : "environment server"}. Region: auto.` : "Belum ada kredensial R2."}</p>
+        <button type="submit" disabled={busy} className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 disabled:opacity-50">Simpan dan uji R2</button>
+      </form>}
+      {selected === "s3" && <p className="text-xs text-slate-600">Kredensial S3 kompatibel diatur di environment server.</p>}
       <div className="flex gap-3"><button type="button" disabled={busy || !storage?.configured[selected]} onClick={test} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-800 disabled:opacity-50">Uji penyimpanan</button><button type="button" disabled={busy || tested !== selected || storage?.active === selected} onClick={activate} className="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Aktifkan pilihan</button></div>
     </section>
   </div>;
