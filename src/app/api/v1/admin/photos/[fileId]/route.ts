@@ -19,8 +19,9 @@ export async function GET(
     const db = await ensureDb();
     const found = await db.execute({
       sql: `SELECT id FROM attendance_logs WHERE check_in_tg_file_id = ? OR check_out_tg_file_id = ?
+            UNION ALL SELECT id FROM attendance_sync WHERE photo = ?
             UNION ALL SELECT id FROM deleted_attendance_logs WHERE check_in_tg_file_id = ? OR check_out_tg_file_id = ? LIMIT 1`,
-      args: [fileId, fileId, fileId, fileId],
+      args: [fileId, fileId, fileId, fileId, fileId],
     });
     if (found.rows.length === 0) return NextResponse.json({ error: "Foto tidak ditemukan." }, { status: 404 });
     const { buffer, contentType } = await readFile(fileId);
