@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
 
   const res = await db.execute({
     sql: `SELECT
-            d.id, d.original_log_id, d.user_id, d.attendance_date,
+            COUNT(*) OVER() AS total, d.id, d.original_log_id, d.user_id, d.attendance_date,
             d.check_in_at, d.check_in_address, d.check_in_tg_file_id,
             d.check_out_at, d.check_out_address, d.check_out_tg_file_id,
             d.deleted_by, d.deleted_reason, d.deleted_at,
@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
           FROM deleted_attendance_logs d
           JOIN users u ON u.id = d.user_id
           ${whereSql}
-          ORDER BY d.deleted_at DESC
+          ORDER BY d.deleted_at DESC, d.id
           LIMIT ? OFFSET ?`,
     args: [...args, pageSize, offset],
   });
@@ -65,5 +65,5 @@ export async function GET(req: NextRequest) {
     deleted_at: String(r.deleted_at),
   }));
 
-  return NextResponse.json({ logs });
+  return NextResponse.json({ logs, total:Number(res.rows[0]?.total ?? 0) });
 }

@@ -1,6 +1,8 @@
 "use client";
+import { Skeleton, Problem, useRemote, Photo } from "./Feedback";
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import { Range, Timeline, printReport, Avatar } from "./RecordTools";
 import Link from "next/link";
 import * as XLSX from "xlsx";
 import {
@@ -55,8 +57,9 @@ function formatDuration(mins: number | null): string {
 export function UserHistoryClient({
   userId,
   defaultStartDate,
-  defaultEndDate,
+  defaultEndDate, compact=false,
 }: {
+  compact?:boolean;
   userId: string;
   defaultStartDate: string;
   defaultEndDate: string;
@@ -70,7 +73,6 @@ export function UserHistoryClient({
     total_work_minutes: 0,
   });
   const [logs, setLogs] = useState<UserLog[]>([]);
-  const [loading, setLoading] = useState(true);
   const [detailLog, setDetailLog] = useState<UserLog | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
 
@@ -84,32 +86,25 @@ export function UserHistoryClient({
     }
   }, [detailLog]);
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    try {
+  const {loading, error: loadError, reload: fetchData} = useRemote(useCallback(async (signal: AbortSignal) => {
       const params = new URLSearchParams({
         start_date: startDate,
         end_date: endDate,
       });
       const res = await fetch(
         `/api/v1/admin/users/${userId}/logs?${params.toString()}`
-      );
-      if (res.ok) {
+      , {signal});
+      if (!res.ok) throw new Error(String(res.status));
+      {
         const data = await res.json();
+        signal.throwIfAborted();
         setProfile(data.user);
         setSummary(data.summary);
         setLogs(data.logs || []);
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [userId, startDate, endDate]);
+  }, [userId, startDate, endDate]), 0);
 
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  function handleExport() {
+  function handleExport(pdf=false) {
     if (!profile) return;
     const rows = logs.map((l) => ({
       Tanggal: l.attendance_date,
@@ -121,6 +116,7 @@ export function UserHistoryClient({
       "Lokasi Check-Out": l.check_out_address || "-",
       Durasi: formatDuration(l.duration_minutes),
     }));
+    if(pdf) return printReport("Histori "+profile.full_name+" · "+startDate+" – "+endDate+" WIB", rows);
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Histori");
@@ -131,18 +127,18 @@ export function UserHistoryClient({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="records space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <Link
-            href="/users"
+            href={compact?"/users/"+encodeURIComponent(userId):"/users"}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 hover:underline mb-2"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Kembali ke Manajemen Akun
+            {compact?"Buka histori lengkap":"Kembali ke Manajemen Akun"}
           </Link>
           <h1 className="text-2xl font-bold text-slate-900">
-            {profile ? profile.full_name : "Histori Absen Per Akun"}
+            {profile ? <span className="flex items-center gap-3"><Avatar name={profile.full_name}/>{profile.full_name}</span> : "Histori Absen Per Akun"}
           </h1>
           {profile && (
             <p className="text-sm text-slate-500">
@@ -156,15 +152,17 @@ export function UserHistoryClient({
           )}
         </div>
 
+        <div className="flex flex-wrap gap-2">
+        <button className="ui-button" title="Pilih Simpan sebagai PDF di dialog cetak" onClick={()=>handleExport(true)} disabled={!!loadError||loading||!logs.length}>Cetak / PDF</button>
         <button
           type="button"
-          onClick={handleExport}
-          disabled={logs.length === 0}
+          onClick={()=>handleExport()}
+          disabled={!!loadError||loading||!logs.length}
           className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
         >
           <Download className="w-4 h-4" />
           Ekspor Excel
-        </button>
+        </button></div>
       </div>
 
       {/* Summary Cards */}
@@ -198,33 +196,7 @@ export function UserHistoryClient({
         </div>
       </div>
 
-      {/* Filter */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 flex flex-col sm:flex-row gap-3">
-        <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">
-            Dari Tanggal
-          </label>
-          <input
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            className="px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">
-            Sampai Tanggal
-          </label>
-          <input
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            className="px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
-          />
-        </div>
-      </div>
-
-      {/* Table */}
+      <div className="ui-panel"><Range today={defaultEndDate} start={startDate} end={endDate} change={(a,b)=>{setStartDate(a);setEndDate(b);}}/></div>
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
         <div tabIndex={0} role="region" aria-label="Histori absensi akun" className="table-wrapper">
           <table className="responsive-table text-sm text-left">
@@ -238,10 +210,10 @@ export function UserHistoryClient({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {loading ? (
+              {loadError ? (<tr><td colSpan={5} className="p-4"><Problem text={loadError} retry={fetchData} /></td></tr>) : loading ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
-                    Memuat histori akun...
+                    <Skeleton label="Memuat histori akun..." />
                   </td>
                 </tr>
               ) : logs.length === 0 ? (
@@ -320,6 +292,7 @@ export function UserHistoryClient({
                 <X className="w-5 h-5" />
               </button>
             </div>
+            <Timeline entry={detailLog}/>
             <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-5 max-h-[78vh] overflow-y-auto">
               <div className="space-y-2">
                 <div className="text-xs font-bold uppercase text-emerald-700">
@@ -342,7 +315,7 @@ export function UserHistoryClient({
                     </a>
                   )}
                 {detailLog.check_in_tg_file_id && (
-                  <img
+                  <Photo
                     src={`/api/v1/admin/photos/${encodeURIComponent(
                       detailLog.check_in_tg_file_id
                     )}`}
@@ -373,7 +346,7 @@ export function UserHistoryClient({
                     </a>
                   )}
                 {detailLog.check_out_tg_file_id && (
-                  <img
+                  <Photo
                     src={`/api/v1/admin/photos/${encodeURIComponent(
                       detailLog.check_out_tg_file_id
                     )}`}

@@ -13,9 +13,7 @@ export default async function UserHistoryPage({
   const user = await requireAdminPageSession();
   const { id } = await params;
   const today = getAttendanceDateString();
-  const thirtyDaysAgo = getAttendanceDateString(
-    new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
-  );
+  const thirtyDaysAgo = new Date(Date.parse(today) - 30 * 86400000).toISOString().slice(0,10);
 
   return (
     <AdminShell user={user}>

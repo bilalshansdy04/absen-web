@@ -34,8 +34,9 @@ export async function GET(req: NextRequest) {
       sql: `SELECT
               COUNT(CASE WHEN check_in_at IS NOT NULL THEN 1 END) as checked_in,
               COUNT(CASE WHEN check_out_at IS NOT NULL THEN 1 END) as checked_out
-            FROM attendance_logs
-            WHERE attendance_date = ?`,
+            FROM attendance_logs a JOIN users u ON u.id = a.user_id
+            WHERE attendance_date = ? AND u.role_code IN ('fld_office','fld_coord','fld_member')
+              AND u.is_active=1 AND (u.deleted_at IS NULL OR u.deleted_at='')`,
       args: [today],
     }),
   ]);
@@ -49,6 +50,9 @@ export async function GET(req: NextRequest) {
   const whereClauses = ["a.attendance_date >= ?", "a.attendance_date <= ?"];
   const args: (string | number)[] = [startDate, endDate];
 
+  if (req.nextUrl.searchParams.get("photos") === "1") {
+    whereClauses.push("(a.check_in_tg_file_id IS NOT NULL OR a.check_out_tg_file_id IS NOT NULL)");
+  }
   if (search) {
     whereClauses.push(
       "(LOWER(u.full_name) LIKE ? OR LOWER(u.employee_code) LIKE ?)"
@@ -76,7 +80,7 @@ export async function GET(req: NextRequest) {
           FROM attendance_logs a
           JOIN users u ON u.id = a.user_id
           WHERE ${whereSql}
-          ORDER BY a.attendance_date DESC, a.check_in_at DESC
+          ORDER BY a.attendance_date DESC, a.check_in_at DESC, a.id
           LIMIT ? OFFSET ?`,
     args: [...args, pageSize, offset],
   });

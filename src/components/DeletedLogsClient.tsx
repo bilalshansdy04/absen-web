@@ -1,6 +1,8 @@
 "use client";
+import { Skeleton, Problem, useRemote, Photo } from "./Feedback";
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import { Pager, Avatar } from "./RecordTools";
 import Link from "next/link";
 import { Search, Image as ImageIcon, X, Trash2 } from "lucide-react";
 
@@ -29,8 +31,9 @@ function formatWibTime(iso: string | null): string {
 
 export function DeletedLogsClient() {
   const [logs, setLogs] = useState<DeletedLog[]>([]);
+  const [page,setPage]=useState(1);
+  const [total,setTotal]=useState(0);
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
   const [previewPhoto, setPreviewPhoto] = useState<{
     fileId: string;
     title: string;
@@ -47,26 +50,20 @@ export function DeletedLogsClient() {
     }
   }, [previewPhoto]);
 
-  const fetchDeleted = useCallback(async () => {
-    setLoading(true);
-    try {
-      const qs = search.trim() ? `?q=${encodeURIComponent(search.trim())}` : "";
-      const res = await fetch(`/api/v1/admin/logs/deleted${qs}`);
-      if (res.ok) {
+  const {loading, error: loadError, reload: fetchDeleted} = useRemote(useCallback(async (signal: AbortSignal) => {
+      const qs = "?page="+page+"&q="+encodeURIComponent(search.trim());
+      const res = await fetch(`/api/v1/admin/logs/deleted${qs}`, {signal});
+      if (!res.ok) throw new Error(String(res.status));
+      {
         const data = await res.json();
+        signal.throwIfAborted();
+        setTotal(data.total);
         setLogs(data.logs || []);
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [search]);
-
-  useEffect(() => {
-    fetchDeleted();
-  }, [fetchDeleted]);
+  }, [search,page]), 220);
 
   return (
-    <div className="space-y-6">
+    <div className="records space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
@@ -92,7 +89,7 @@ export function DeletedLogsClient() {
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {setSearch(e.target.value);setPage(1);}}
             placeholder="Cari nama atau ID karyawan..."
             className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
           />
@@ -120,10 +117,10 @@ export function DeletedLogsClient() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {loading ? (
+              {loadError ? (<tr><td colSpan={5} className="p-4"><Problem text={loadError} retry={fetchDeleted} /></td></tr>) : loading ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
-                    Memuat histori terhapus...
+                    <Skeleton label="Memuat histori terhapus..." />
                   </td>
                 </tr>
               ) : logs.length === 0 ? (
@@ -146,7 +143,7 @@ export function DeletedLogsClient() {
                         href={`/users/${log.user_id}`}
                         className="font-semibold text-slate-900 hover:text-emerald-700 hover:underline"
                       >
-                        {log.full_name}
+                        <span className="person-name"><Avatar name={log.full_name}/>{log.full_name}</span>
                       </Link>
                       <div className="text-xs text-slate-500">
                         {log.employee_code}
@@ -212,6 +209,7 @@ export function DeletedLogsClient() {
             </tbody>
           </table>
         </div>
+        {!loading && !loadError && <Pager total={total} page={page} pages={Math.max(1,Math.ceil(total/50))} change={setPage}/>}
       </div>
 
       <dialog
@@ -235,7 +233,7 @@ export function DeletedLogsClient() {
               </button>
             </div>
             <div className="bg-slate-950 flex items-center justify-center p-2">
-              <img
+              <Photo
                 src={`/api/v1/admin/photos/${encodeURIComponent(
                   previewPhoto.fileId
                 )}`}

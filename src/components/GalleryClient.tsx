@@ -1,6 +1,8 @@
 "use client";
+import { EmptyState, Skeleton, Problem, useRemote, Photo } from "./Feedback";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
+import { Range, Pager, Panel } from "./RecordTools";
 import JSZip from "jszip";
 import { Archive, Search, CheckSquare, Square } from "lucide-react";
 
@@ -19,24 +21,27 @@ export function GalleryClient({ defaultDate }: { defaultDate: string }) {
   const [startDate, setStartDate] = useState(defaultDate);
   const [endDate, setEndDate] = useState(defaultDate);
   const [search, setSearch] = useState("");
+  const [page,setPage]=useState(1);
+  const [total,setTotal]=useState(0);
+  const [preview,setPreview]=useState<PhotoItem|null>(null);
+  const [zipError,setZipError]=useState("");
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
-  const [loading, setLoading] = useState(true);
   const [zipping, setZipping] = useState(false);
 
-  const fetchPhotos = useCallback(async () => {
-    setLoading(true);
-    try {
+  const {loading, error: loadError, reload: fetchPhotos} = useRemote(useCallback(async (signal: AbortSignal) => {
       const params = new URLSearchParams({
         start_date: startDate,
         end_date: endDate,
-        limit: "50",
+        limit:"12",page:String(page),photos:"1",
       });
       if (search.trim()) params.set("q", search.trim());
 
-      const res = await fetch(`/api/v1/admin/logs?${params.toString()}`);
-      if (res.ok) {
+      const res = await fetch(`/api/v1/admin/logs?${params.toString()}`, {signal});
+      if (!res.ok) throw new Error(String(res.status));
+      {
         const data = await res.json();
+        signal.throwIfAborted();
         const items: PhotoItem[] = [];
         for (const l of data.logs || []) {
           if (l.check_in_tg_file_id) {
@@ -64,17 +69,11 @@ export function GalleryClient({ defaultDate }: { defaultDate: string }) {
             });
           }
         }
+        setTotal(data.pagination.total_rows);
         setPhotos(items);
         setSelected({});
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [startDate, endDate, search]);
-
-  useEffect(() => {
-    fetchPhotos();
-  }, [fetchPhotos]);
+  }, [startDate, endDate, search, page]), 220);
 
   const selectedItems = photos.filter((p) => selected[p.key]);
   const allSelected = photos.length > 0 && selectedItems.length === photos.length;
@@ -94,6 +93,7 @@ export function GalleryClient({ defaultDate }: { defaultDate: string }) {
     if (targets.length === 0) return;
 
     setZipping(true);
+    setZipError("");
     try {
       const zip = new JSZip();
       await Promise.all(
@@ -101,7 +101,8 @@ export function GalleryClient({ defaultDate }: { defaultDate: string }) {
           const res = await fetch(
             `/api/v1/admin/photos/${encodeURIComponent(item.fileId)}`
           );
-          if (res.ok) {
+          if(!res.ok) throw new Error();
+          {
             const blob = await res.blob();
             zip.file(item.filename, blob);
           }
@@ -114,28 +115,29 @@ export function GalleryClient({ defaultDate }: { defaultDate: string }) {
       a.href = url;
       a.download = `foto_presensi_${startDate}_sd_${endDate}.zip`;
       a.click();
-      URL.revokeObjectURL(url);
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    } catch {setZipError("ZIP gagal dibuat. Pastikan semua foto dapat dibuka lalu coba lagi.");
     } finally {
       setZipping(false);
     }
   }
 
   return (
-    <div className="space-y-6">
+    <div className="records space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
             Galeri Foto Absensi
           </h1>
           <p className="text-sm text-slate-500">
-            Foto ber-watermark dari channel Telegram (unduh massal .zip di browser)
+            Pilih foto pada halaman ini untuk mengunduh ZIP. Buka detail untuk membandingkan foto masuk dan pulang.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={toggleAll}
-            disabled={photos.length === 0}
+            disabled={!!loadError || loading || photos.length === 0}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold disabled:opacity-40 cursor-pointer"
           >
             {allSelected ? (
@@ -147,7 +149,7 @@ export function GalleryClient({ defaultDate }: { defaultDate: string }) {
           </button>
           <button
             onClick={handleDownloadZip}
-            disabled={photos.length === 0 || zipping}
+            disabled={!!loadError || loading || photos.length === 0 || zipping}
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
           >
             <Archive className="w-4 h-4" />
@@ -158,30 +160,9 @@ export function GalleryClient({ defaultDate }: { defaultDate: string }) {
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 flex flex-col md:flex-row gap-3 items-end">
-        <div className="w-full md:w-auto">
-          <label className="block text-xs font-medium text-slate-600 mb-1">
-            Dari Tanggal
-          </label>
-          <input
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
-          />
-        </div>
-        <div className="w-full md:w-auto">
-          <label className="block text-xs font-medium text-slate-600 mb-1">
-            Sampai Tanggal
-          </label>
-          <input
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
-          />
-        </div>
+      {zipError && <Problem text={zipError}/>}
+      <div className="record-filters">
+        <Range today={defaultDate} start={startDate} end={endDate} change={(a,b)=>{setStartDate(a);setEndDate(b);setPage(1);}}/>
         <div className="flex-1 w-full">
           <label className="block text-xs font-medium text-slate-600 mb-1">
             Cari Nama / ID Karyawan
@@ -191,7 +172,7 @@ export function GalleryClient({ defaultDate }: { defaultDate: string }) {
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {setSearch(e.target.value);setPage(1);}}
               placeholder="Contoh: Budi atau MBR-001"
               className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
             />
@@ -199,27 +180,21 @@ export function GalleryClient({ defaultDate }: { defaultDate: string }) {
         </div>
       </div>
 
-      {loading ? (
+      {loadError ? (<Problem text={loadError} retry={fetchPhotos} />) : loading ? (
         <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-400 text-sm">
-          Memuat galeri foto...
+          <Skeleton label="Memuat galeri foto..." />
         </div>
       ) : photos.length === 0 ? (
         <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-400 text-sm">
-          Tidak ada foto absensi pada rentang tanggal ini.
+          <EmptyState>Tidak ada foto presensi pada rentang tanggal ini.</EmptyState>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="photo-grid">
           {photos.map((item) => {
             const isChecked = !!selected[item.key];
             return (
               <div
                 key={item.key}
-                onClick={() =>
-                  setSelected((prev) => ({
-                    ...prev,
-                    [item.key]: !prev[item.key],
-                  }))
-                }
                 className={`bg-white rounded-xl border overflow-hidden cursor-pointer transition ${
                   isChecked
                     ? "border-emerald-500 ring-2 ring-emerald-200"
@@ -227,7 +202,9 @@ export function GalleryClient({ defaultDate }: { defaultDate: string }) {
                 }`}
               >
                 <div className="aspect-[3/4] bg-slate-900 relative">
-                  <img
+                  <button className="absolute inset-0 z-[1] focus-visible:outline-offset-[-4px]" onClick={()=>setPreview(item)} aria-label={"Lihat foto "+item.filename}/>
+                  <input aria-label={"Pilih "+item.filename} className="absolute top-3 right-3 z-[2] size-5" type="checkbox" checked={isChecked} onChange={()=>setSelected(prev=>({...prev,[item.key]:!prev[item.key]}))}/>
+                  <Photo
                     src={`/api/v1/admin/photos/${encodeURIComponent(
                       item.fileId
                     )}`}
@@ -258,6 +235,16 @@ export function GalleryClient({ defaultDate }: { defaultDate: string }) {
           })}
         </div>
       )}
+      {!loading && !loadError && <Pager page={page} pages={Math.max(1,Math.ceil(total/12))} total={total} change={setPage}/>}
+      {preview && <Panel title={preview.fullName+" · "+preview.date} close={()=>setPreview(null)}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {["CHECK-IN","CHECK-OUT"].map(type=>{
+            const p=photos.find(i=>i.date===preview.date && i.employeeCode===preview.employeeCode && i.type===type);
+            return <div key={type}><h3 className="mb-3 font-semibold">{type==="CHECK-IN"?"Masuk":"Pulang"} · {p?.time.slice(11,16) || "—"}</h3>
+              {p?<Photo src={"/api/v1/admin/photos/"+encodeURIComponent(p.fileId)} alt={p.filename} className="w-full max-h-[70vh] object-contain rounded-xl"/>:<p>Foto belum tersedia.</p>}</div>;
+          })}
+        </div>
+      </Panel>}
     </div>
   );
 }

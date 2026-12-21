@@ -1,6 +1,9 @@
 "use client";
+import { Pending } from "@/components/Feedback";
+import { Skeleton, Problem, useRemote, Photo } from "./Feedback";
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import { Range, Timeline, printReport, Pager, Avatar } from "./RecordTools";
 import Link from "next/link";
 import * as XLSX from "xlsx";
 import {
@@ -58,15 +61,18 @@ function computeDurationLabel(inIso: string | null, outIso: string | null): stri
 
 export function LogsClient({
   defaultDate,
-  userRole = "web_admin",
+  userRole = "web_admin", initialStart=defaultDate, initialEnd=defaultDate,
 }: {
-  defaultDate: string;
+  defaultDate: string; initialStart?: string; initialEnd?: string;
   userRole?: string;
 }) {
-  const [startDate, setStartDate] = useState(defaultDate);
-  const [endDate, setEndDate] = useState(defaultDate);
+  const [startDate, setStartDate] = useState(initialStart);
+  const [endDate, setEndDate] = useState(initialEnd);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [total,setTotal]=useState(0);
+  const [progress,setProgress]=useState("");
+  const [exportError,setExportError]=useState("");
   const [totalPages, setTotalPages] = useState(1);
   const [logs, setLogs] = useState<AttendanceLog[]>([]);
   const [metrics, setMetrics] = useState<Metrics>({
@@ -75,7 +81,6 @@ export function LogsClient({
     not_checked_in_today: 0,
     checked_out_today: 0,
   });
-  const [loading, setLoading] = useState(true);
 
   const [previewPhoto, setPreviewPhoto] = useState<{
     fileId: string;
@@ -140,9 +145,7 @@ export function LogsClient({
     }
   }, []);
 
-  const fetchLogs = useCallback(async () => {
-    setLoading(true);
-    try {
+  const {loading, error: loadError, reload: fetchLogs} = useRemote(useCallback(async (signal: AbortSignal) => {
       const params = new URLSearchParams({
         start_date: startDate,
         end_date: endDate,
@@ -151,21 +154,18 @@ export function LogsClient({
       });
       if (search.trim()) params.set("q", search.trim());
 
-      const res = await fetch(`/api/v1/admin/logs?${params.toString()}`);
-      if (res.ok) {
+      const res = await fetch(`/api/v1/admin/logs?${params.toString()}`, {signal});
+      if (!res.ok) throw new Error(String(res.status));
+      {
         const data = await res.json();
+        signal.throwIfAborted();
+        setTotal(data.pagination.total_rows);
+        if(page>data.pagination.total_pages) setPage(data.pagination.total_pages);
         setLogs(data.logs || []);
         if (data.metrics) setMetrics(data.metrics);
         setTotalPages(data.pagination?.total_pages || 1);
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [startDate, endDate, page, search]);
-
-  useEffect(() => {
-    fetchLogs();
-  }, [fetchLogs]);
+  }, [startDate, endDate, page, search]), 220);
 
   async function handleConfirmDeleteLog() {
     if (!deletingLog) return;
@@ -186,8 +186,22 @@ export function LogsClient({
     }
   }
 
-  function exportData(format: "xlsx" | "csv") {
-    const rows = logs.map((l) => ({
+  async function exportData(format: "xlsx" | "csv" | "pdf") {
+    if(progress) return;
+    setExportError("");
+    try {
+    const all:AttendanceLog[]=[];
+    for(let i=1;i<=totalPages;i++){
+      setProgress("Menyiapkan halaman "+i+" / "+totalPages+"…");
+      const params=new URLSearchParams({start_date:startDate,end_date:endDate,q:search.trim(),page:String(i),limit:"50"});
+      const response=await fetch("/api/v1/admin/logs?"+params,{signal:AbortSignal.timeout(30000)});
+      if(!response.ok) throw new Error();
+      const batch=await response.json();
+      if(batch.pagination.total_rows!==total) throw new Error();
+      all.push(...batch.logs);
+    }
+    if(!all.length || all.length!==total || new Set(all.map(row=>row.id)).size!==total) throw new Error();
+    const rows = all.map((l) => ({
       Tanggal: l.attendance_date,
       "ID Karyawan": l.employee_code,
       "Nama Lengkap": l.full_name,
@@ -197,7 +211,11 @@ export function LogsClient({
       "Lokasi Check-Out": l.check_out_address || "-",
       Durasi: computeDurationLabel(l.check_in_at, l.check_out_at),
     }));
-    const worksheet = XLSX.utils.json_to_sheet(rows);
+    if(format==="pdf") return printReport("Presensi · "+startDate+" – "+endDate+" WIB",rows);
+    const worksheet = XLSX.utils.json_to_sheet(format==="csv" ? rows.map(row=>Object.fromEntries(
+      Object.entries(row).map(([key,value])=>[key,/^[\s]*[=+@-]/.test(value) ? "'"+value : value])
+    )) : rows);
+    worksheet["!cols"]=[14,18,28,16,42,16,42,22].map(wch=>({wch}));
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Presensi");
     XLSX.writeFile(
@@ -205,10 +223,12 @@ export function LogsClient({
       `presensi_${startDate}_sd_${endDate}.${format}`,
       { bookType: format }
     );
+    } catch {setExportError("Laporan belum dibuat. Periksa koneksi dan muat ulang jika data berubah.");}
+    finally {setProgress("");}
   }
 
   return (
-    <div className="space-y-6">
+    <div className="records space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
@@ -229,9 +249,10 @@ export function LogsClient({
               Histori Terhapus
             </Link>
           )}
+          <button className="ui-button" disabled={!!progress || !!loadError || loading || logs.length === 0} title="Pilih Simpan sebagai PDF di dialog cetak" onClick={()=>exportData("pdf")}>Cetak / PDF</button>
           <button
             onClick={() => exportData("csv")}
-            disabled={logs.length === 0}
+            disabled={!!progress || !!loadError || loading || logs.length === 0}
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold disabled:opacity-50 cursor-pointer"
           >
             <Download className="w-4 h-4" />
@@ -239,7 +260,7 @@ export function LogsClient({
           </button>
           <button
             onClick={() => exportData("xlsx")}
-            disabled={logs.length === 0}
+            disabled={!!progress || !!loadError || loading || logs.length === 0}
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
           >
             <Download className="w-4 h-4" />
@@ -248,7 +269,9 @@ export function LogsClient({
         </div>
       </div>
 
-      {/* Today's Metrics */}
+      {progress && <Pending>{progress}</Pending>}
+      {exportError && <Problem text={exportError} retry={fetchLogs}/>}
+
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
           <div className="flex items-center justify-between text-slate-500 text-xs font-medium mb-2">
@@ -288,36 +311,8 @@ export function LogsClient({
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 flex flex-col md:flex-row gap-3 items-end">
-        <div className="w-full md:w-auto">
-          <label className="block text-xs font-medium text-slate-600 mb-1">
-            Dari Tanggal
-          </label>
-          <input
-            type="date"
-            value={startDate}
-            onChange={(e) => {
-              setStartDate(e.target.value);
-              setPage(1);
-            }}
-            className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
-          />
-        </div>
-        <div className="w-full md:w-auto">
-          <label className="block text-xs font-medium text-slate-600 mb-1">
-            Sampai Tanggal
-          </label>
-          <input
-            type="date"
-            value={endDate}
-            onChange={(e) => {
-              setEndDate(e.target.value);
-              setPage(1);
-            }}
-            className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
-          />
-        </div>
+      <div className="record-filters">
+        <Range today={defaultDate} start={startDate} end={endDate} change={(a,b)=>{setStartDate(a);setEndDate(b);setPage(1);}}/>
         <div className="flex-1 w-full">
           <label className="block text-xs font-medium text-slate-600 mb-1">
             Cari Nama / ID Karyawan
@@ -360,10 +355,10 @@ export function LogsClient({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {loading ? (
+              {loadError ? (<tr><td colSpan={5} className="p-4"><Problem text={loadError} retry={fetchLogs} /></td></tr>) : loading ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
-                    Memuat data kehadiran...
+                    <Skeleton label="Memuat data kehadiran..." />
                   </td>
                 </tr>
               ) : logs.length === 0 ? (
@@ -380,13 +375,14 @@ export function LogsClient({
                       className="px-4 py-3 font-medium text-slate-700 whitespace-nowrap"
                     >
                       {log.attendance_date}
+                      <span className="record-badge" data-done={!!log.check_out_at}>{log.check_out_at?"Selesai":"Belum pulang"}</span>
                     </th>
                     <td data-label="Anggota" className="px-4 py-3">
                       <Link
                         href={`/users/${log.user_id}`}
                         className="font-semibold text-slate-900 hover:text-emerald-700 hover:underline"
                       >
-                        {log.full_name}
+                        <span className="person-name"><Avatar name={log.full_name}/>{log.full_name}</span>
                       </Link>
                       <div className="text-xs text-slate-500">
                         {log.employee_code}
@@ -468,30 +464,8 @@ export function LogsClient({
           </table>
         </div>
 
-        {/* Pagination */}
-        <div className="px-4 py-3 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
-          <span>
-            Halaman {page} dari {totalPages}
-          </span>
-          <div className="flex gap-2">
-            <button
-              disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-              className="px-3 py-1.5 rounded border border-slate-300 disabled:opacity-40 hover:bg-slate-50 cursor-pointer"
-            >
-              Sebelumnya
-            </button>
-            <button
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => p + 1)}
-              className="px-3 py-1.5 rounded border border-slate-300 disabled:opacity-40 hover:bg-slate-50 cursor-pointer"
-            >
-              Berikutnya
-            </button>
-          </div>
-        </div>
+        {!loading && !loadError && <Pager page={page} pages={totalPages} total={total} change={setPage}/>}
       </div>
-
       {/* Photo Modal */}
       <dialog
         ref={dialogRef}
@@ -519,7 +493,7 @@ export function LogsClient({
               </button>
             </div>
             <div className="bg-slate-950 flex items-center justify-center p-2">
-              <img
+              <Photo
                 src={`/api/v1/admin/photos/${encodeURIComponent(
                   previewPhoto.fileId
                 )}`}
@@ -561,7 +535,7 @@ export function LogsClient({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-5 max-h-[78vh] overflow-y-auto">
+            <div className="max-h-[70vh] overflow-y-auto"><Timeline entry={detailLog}/><div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
               <div className="space-y-2">
                 <div className="text-xs font-bold uppercase text-emerald-700">
                   Check-In • {formatWibTime(detailLog.check_in_at)}
@@ -583,7 +557,7 @@ export function LogsClient({
                     </a>
                   )}
                 {detailLog.check_in_tg_file_id && (
-                  <img
+                  <Photo
                     src={`/api/v1/admin/photos/${encodeURIComponent(
                       detailLog.check_in_tg_file_id
                     )}`}
@@ -613,7 +587,7 @@ export function LogsClient({
                     </a>
                   )}
                 {detailLog.check_out_tg_file_id && (
-                  <img
+                  <Photo
                     src={`/api/v1/admin/photos/${encodeURIComponent(
                       detailLog.check_out_tg_file_id
                     )}`}
@@ -621,7 +595,7 @@ export function LogsClient({
                     className="w-full rounded-xl border border-slate-200 object-contain max-h-80 bg-slate-950"
                   />
                 )}
-              </div>
+              </div></div>
             </div>
           </div>
         )}
@@ -676,7 +650,7 @@ export function LogsClient({
                 onClick={handleConfirmDeleteLog}
                 className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
-                {deleting ? "Menghapus..." : "Ya, Hapus Log"}
+                {deleting ? <Pending>Menghapus…</Pending> : "Ya, Hapus Log"}
               </button>
             </div>
           </div>

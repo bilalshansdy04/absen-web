@@ -41,8 +41,7 @@ export async function GET(
                  check_out_at, check_out_lat, check_out_lng, check_out_address, check_out_tg_file_id
           FROM attendance_logs
           WHERE user_id = ? AND attendance_date >= ? AND attendance_date <= ?
-          ORDER BY attendance_date DESC
-          LIMIT 100`,
+          ORDER BY attendance_date DESC`,
     args: [id, startDate, endDate],
   });
 
