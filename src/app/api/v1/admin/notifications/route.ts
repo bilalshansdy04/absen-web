@@ -1,3 +1,4 @@
+import { getFeatures } from "@/lib/features";
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { ensureDb } from "@/lib/db";
@@ -6,6 +7,7 @@ import { requireRole, WEB_ADMIN_ROLES } from "@/lib/auth";
 export async function GET(req: NextRequest) {
   const auth = await requireRole(req, WEB_ADMIN_ROLES);
   if ("error" in auth) return auth.error;
+  if (!(await getFeatures()).notifications) return NextResponse.json({ error: "Fitur dinonaktifkan oleh admin." }, { status: 403 });
 
   const db = await ensureDb();
   const res = await db.execute(
@@ -34,6 +36,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const auth = await requireRole(req, WEB_ADMIN_ROLES);
   if ("error" in auth) return auth.error;
+  if (!(await getFeatures()).notifications) return NextResponse.json({ error: "Fitur dinonaktifkan oleh admin." }, { status: 403 });
 
   try {
     const body = (await req.json()) as {

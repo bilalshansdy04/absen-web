@@ -1,6 +1,7 @@
+import { getFeatures, locationError } from "@/lib/features";
 import { NextRequest, NextResponse } from "next/server";
 import { ensureDb } from "@/lib/db";
-import { ALL_ROLE_CODES, requireRole } from "@/lib/auth";
+import { MOBILE_WORKER_ROLES, requireRole } from "@/lib/auth";
 import {
   getAttendanceDateString,
   getWibDisplayDateTime,
@@ -12,14 +13,17 @@ import { storeFile } from "@/lib/storage";
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
-  const auth = await requireRole(req, ALL_ROLE_CODES);
+  const auth = await requireRole(req, MOBILE_WORKER_ROLES);
   if ("error" in auth) return auth.error;
 
   try {
+    if (!(await getFeatures(auth.user.id)).checkOut) {
+      return NextResponse.json({error:"Akun ini tidak diizinkan melakukan presensi tersebut."},{status:403});
+    }
     const formData = await req.formData();
     const photo = formData.get("photo");
-    const lat = Number(formData.get("lat"));
-    const lng = Number(formData.get("lng"));
+    const lat = Number(String(formData.get("lat") ?? "").trim() || NaN);
+    const lng = Number(String(formData.get("lng") ?? "").trim() || NaN);
     const address = String(formData.get("address") || "").trim();
 
     if (!(photo instanceof File)) {
@@ -36,12 +40,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-      return NextResponse.json(
-        { error: "Koordinat GPS tidak valid." },
-        { status: 400 }
-      );
-    }
+    const error = await locationError(lat, lng, auth.user.id);
+    if (error) return NextResponse.json({ error }, { status: 400 });
 
     const now = new Date();
     const todayDate = getAttendanceDateString(now);
@@ -90,10 +90,10 @@ export async function POST(req: NextRequest) {
       caption
     );
 
-    await db.execute({
+    const updated = await db.execute({
       sql: `UPDATE attendance_logs
             SET check_out_at = ?, check_out_lat = ?, check_out_lng = ?, check_out_address = ?, check_out_tg_file_id = ?
-            WHERE id = ?`,
+            WHERE id = ? AND check_out_at IS NULL`,
       args: [
         checkOutIso,
         lat,
@@ -104,6 +104,7 @@ export async function POST(req: NextRequest) {
       ],
     });
 
+    if (!updated.rowsAffected) return NextResponse.json({error: 'Presensi sudah berubah.'}, {status:409});
     return NextResponse.json({
       ok: true,
       id: String(row.id),

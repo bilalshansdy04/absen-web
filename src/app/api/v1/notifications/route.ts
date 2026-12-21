@@ -1,3 +1,4 @@
+import { getFeatures } from "@/lib/features";
 import { NextRequest, NextResponse } from "next/server";
 import { ensureDb } from "@/lib/db";
 import { ALL_ROLE_CODES, requireRole } from "@/lib/auth";
@@ -5,6 +6,7 @@ import { ALL_ROLE_CODES, requireRole } from "@/lib/auth";
 export async function GET(req: NextRequest) {
   const auth = await requireRole(req, ALL_ROLE_CODES);
   if ("error" in auth) return auth.error;
+  if (!(await getFeatures(auth.user.id)).notifications) return NextResponse.json({ error: "Fitur dinonaktifkan oleh admin." }, { status: 403 });
 
   const db = await ensureDb();
   const res = await db.execute({

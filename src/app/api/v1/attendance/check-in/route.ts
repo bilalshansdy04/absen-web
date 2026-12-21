@@ -1,7 +1,8 @@
+import { getFeatures, locationError } from "@/lib/features";
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { ensureDb } from "@/lib/db";
-import { ALL_ROLE_CODES, requireRole } from "@/lib/auth";
+import { MOBILE_WORKER_ROLES, requireRole } from "@/lib/auth";
 import {
   getAttendanceDateString,
   getWibDisplayDateTime,
@@ -13,14 +14,17 @@ import { storeFile } from "@/lib/storage";
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024; // 4 MB (aman di bawah limit 4.5 MB Vercel)
 
 export async function POST(req: NextRequest) {
-  const auth = await requireRole(req, ALL_ROLE_CODES);
+  const auth = await requireRole(req, MOBILE_WORKER_ROLES);
   if ("error" in auth) return auth.error;
 
   try {
+    if (!(await getFeatures(auth.user.id)).checkIn) {
+      return NextResponse.json({error:"Akun ini tidak diizinkan melakukan presensi tersebut."},{status:403});
+    }
     const formData = await req.formData();
     const photo = formData.get("photo");
-    const lat = Number(formData.get("lat"));
-    const lng = Number(formData.get("lng"));
+    const lat = Number(String(formData.get("lat") ?? "").trim() || NaN);
+    const lng = Number(String(formData.get("lng") ?? "").trim() || NaN);
     const address = String(formData.get("address") || "").trim();
 
     if (!(photo instanceof File)) {
@@ -37,12 +41,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-      return NextResponse.json(
-        { error: "Koordinat GPS tidak valid." },
-        { status: 400 }
-      );
-    }
+    const error = await locationError(lat, lng, auth.user.id);
+    if (error) return NextResponse.json({ error }, { status: 400 });
 
     const now = new Date();
     const todayDate = getAttendanceDateString(now);

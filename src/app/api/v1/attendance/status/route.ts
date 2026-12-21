@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { monitoringScope } from "@/lib/mobile-roles";
+import { getFeatures } from "@/lib/features";
 import { ensureDb } from "@/lib/db";
 import { ALL_ROLE_CODES, requireRole, ROLE_LABELS } from "@/lib/auth";
 import { getAttendanceDateString, getWibIsoString } from "@/lib/time";
@@ -8,21 +10,20 @@ export async function GET(req: NextRequest) {
   if ("error" in auth) return auth.error;
 
   const limitParam = Number(req.nextUrl.searchParams.get("days") || "30");
-  const limit = Math.min(Math.max(limitParam, 1), 30);
+  const limit = Number.isInteger(limitParam) ? Math.min(Math.max(limitParam, 1), 30) : 30;
 
   const now = new Date();
   const todayDate = getAttendanceDateString(now);
   const db = await ensureDb();
 
-  const [res, unreadRes] = await Promise.all([
+  const [res, unreadRes, features, receipts] = await Promise.all([
     db.execute({
       sql: `SELECT id, attendance_date, check_in_at, check_in_lat, check_in_lng, check_in_address, check_in_tg_file_id,
                    check_out_at, check_out_lat, check_out_lng, check_out_address, check_out_tg_file_id
             FROM attendance_logs
-            WHERE user_id = ?
-            ORDER BY attendance_date DESC
-            LIMIT ?`,
-      args: [auth.user.id, limit],
+            WHERE user_id = ? AND attendance_date BETWEEN ? AND ?
+            ORDER BY attendance_date DESC`,
+      args: [auth.user.id, getAttendanceDateString(new Date(now.getTime() - (limit - 1) * 86400000)), todayDate],
     }),
     db.execute({
       sql: `SELECT COUNT(*) as cnt
@@ -40,6 +41,8 @@ export async function GET(req: NextRequest) {
             )`,
       args: [auth.user.id, auth.user.id],
     }),
+    getFeatures(auth.user.id),
+    db.execute({sql:"SELECT id,state,reason FROM attendance_sync WHERE user_id=? AND state IN ('synced','review','rejected') ORDER BY received DESC LIMIT 100",args:[auth.user.id]}),
   ]);
 
   const history = res.rows.map((r) => ({
@@ -61,6 +64,12 @@ export async function GET(req: NextRequest) {
       : null,
   }));
 
+  const agenda = features.shifts ? (await db.execute({
+    sql: `SELECT s.day,s.name,s.start,s.finish,s.site,s.grace,
+      (SELECT kind FROM staff_requests WHERE user_id=s.user_id AND s.day BETWEEN first_day AND last_day AND status='Disetujui' AND kind!='Koreksi' LIMIT 1) AS absence
+      FROM shifts s WHERE s.user_id=? AND s.day>=? ORDER BY s.day LIMIT 31`,
+    args: [auth.user.id,todayDate],
+  })).rows : [];
   const todayLog = history.find((h) => h.attendance_date === todayDate) || null;
   let status: "NOT_CHECKED_IN" | "CHECKED_IN" | "COMPLETED" = "NOT_CHECKED_IN";
   if (todayLog?.check_in_at && todayLog?.check_out_at) {
@@ -72,10 +81,13 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     server_time_wib: getWibIsoString(now),
     today_date: todayDate,
+    agenda,
     status,
     today_log: todayLog,
     history,
-    unread_notifications_count: Number(unreadRes.rows[0]?.cnt ?? 0),
+    receipts: receipts.rows,
+    features: {...features, teamAccess: features.team && !!(await monitoringScope(auth.user.id,auth.user.role_code==="fld_coord"))},
+    unread_notifications_count: features.notifications ? Number(unreadRes.rows[0]?.cnt ?? 0) : 0,
     user: {
       id: auth.user.id,
       employee_code: auth.user.employee_code,
