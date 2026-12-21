@@ -1,4 +1,5 @@
 "use client";
+import { Pending, Skeleton, Problem } from "./Feedback";
 
 import { useEffect, useState, useCallback } from "react";
 import {
@@ -73,11 +74,15 @@ export function NotificationsClient() {
     text: string;
   } | null>(null);
 
+  const [initial, setInitial] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const loadData = useCallback(async () => {
+    try {
     const [uRes, nRes] = await Promise.all([
       fetch("/api/v1/admin/users"),
       fetch("/api/v1/admin/notifications"),
     ]);
+    if (!uRes.ok || !nRes.ok) throw new Error();
     if (uRes.ok) {
       const uData = await uRes.json();
       const activeWorkers = (uData.users || []).filter(
@@ -89,10 +94,14 @@ export function NotificationsClient() {
       const nData = await nRes.json();
       setSentList(nData.notifications || []);
     }
+    setLoadError(false);
+    } catch { setLoadError(true); }
+    finally { setInitial(false); }
   }, []);
 
   useEffect(() => {
-    loadData();
+    const timer = window.setTimeout(loadData, 0);
+    return () => window.clearTimeout(timer);
   }, [loadData]);
 
   const filteredUsers = users.filter((u) => {
@@ -144,8 +153,10 @@ export function NotificationsClient() {
     }
   }
 
+  if (initial) return <Skeleton label="Memuat penerima dan pemberitahuan…" />;
   return (
-    <div className="space-y-6">
+    <div className="records workflow space-y-6">
+      {loadError && <Problem text="Daftar penerima atau riwayat gagal dimuat." retry={() => {setInitial(true); void loadData();}} />}
       <div>
         <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
           <Bell className="w-6 h-6 text-emerald-600" />
@@ -176,7 +187,7 @@ export function NotificationsClient() {
 
       <form
         onSubmit={handleSend}
-        className="bg-white p-6 rounded-xl border border-slate-200 space-y-5 shadow-xs"
+        className="work-card space-y-5"
       >
         {/* Quick Templates */}
         <div>
@@ -210,7 +221,7 @@ export function NotificationsClient() {
             <input
               type="text"
               required
-              value={title}
+              aria-label="Judul pemberitahuan" value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Contoh: Jadwal Briefing Lapangan"
               className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
@@ -221,7 +232,7 @@ export function NotificationsClient() {
               Kategori
             </label>
             <select
-              value={category}
+              aria-label="Kategori" value={category}
               onChange={(e) =>
                 setCategory(
                   e.target.value as "INFO" | "REMINDER" | "IMPORTANT"
@@ -243,7 +254,7 @@ export function NotificationsClient() {
           <textarea
             required
             rows={3}
-            value={message}
+            aria-label="Isi pesan" value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder="Tulis pesan pemberitahuan untuk pekerja..."
             className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
@@ -278,7 +289,7 @@ export function NotificationsClient() {
               }`}
             >
               <Bell className="w-4 h-4" />
-              Pilih Beberapa User ({selectedUserIds.length})
+              Pilih penerima ({selectedUserIds.length})
             </button>
           </div>
 
@@ -330,18 +341,26 @@ export function NotificationsClient() {
           )}
         </div>
 
+        <aside className="message-preview" aria-label="Pratinjau pemberitahuan">
+          <div className="flex items-center flex-wrap gap-2 text-xs font-medium">
+            <Bell size={16}/> Pratinjau · {category==="IMPORTANT"?"Penting":category==="REMINDER"?"Pengingat":"Informasi"}
+            <span className="ml-auto">{targetType==="ALL"?"Semua penerima":selectedUserIds.length+" penerima dipilih"}</span>
+          </div>
+          <h3 className="font-semibold mt-3">{title.trim()||"Judul pemberitahuan"}</h3>
+          <p className="whitespace-pre-wrap mt-1">{message.trim()||"Isi pesan akan muncul di sini."}</p>
+        </aside>
         <div className="flex justify-end">
           <button
             type="submit"
-            disabled={sending}
+            disabled={sending||!title.trim()||!message.trim()||(targetType==="SELECTED"&&!selectedUserIds.length)}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
           >
             <Send className="w-4 h-4" />
             {sending
-              ? "Mengirim..."
+              ? <Pending>Mengirim…</Pending>
               : targetType === "ALL"
-                ? "Kirim Broadcast"
-                : `Kirim ke ${selectedUserIds.length} User`}
+                ? "Kirim ke semua"
+                : `Kirim ke ${selectedUserIds.length} penerima`}
           </button>
         </div>
       </form>

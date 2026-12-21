@@ -1,4 +1,5 @@
 "use client";
+import { Pending, Skeleton, Problem, useRemote } from "./Feedback";
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Check, X as XIcon, UserCheck, CheckCircle2, AlertCircle } from "lucide-react";
@@ -19,9 +20,11 @@ interface NameRequestRow {
 }
 
 export function NameRequestsClient() {
+  const [query,setQuery]=useState("");
   const [statusFilter, setStatusFilter] = useState<"PENDING" | "ALL">("PENDING");
   const [requests, setRequests] = useState<NameRequestRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const search=query.trim().toLowerCase();
+  const visible=requests.filter(r=>[r.employee_code,r.old_name,r.requested_name].some(field=>field.toLowerCase().includes(search)));
   const [notice, setNotice] = useState<{
     type: "success" | "error";
     text: string;
@@ -29,6 +32,7 @@ export function NameRequestsClient() {
 
   const [rejectingReq, setRejectingReq] = useState<NameRequestRow | null>(null);
   const [rejectNote, setRejectNote] = useState("");
+  const [approving, setApproving] = useState<NameRequestRow["id"] | null>(null);
   const [processing, setProcessing] = useState(false);
   const rejectDialogRef = useRef<HTMLDialogElement | null>(null);
 
@@ -42,25 +46,19 @@ export function NameRequestsClient() {
     }
   }, [rejectingReq]);
 
-  const fetchRequests = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/v1/admin/name-requests?status=${statusFilter}`);
-      if (res.ok) {
+  const {loading, error: loadError, reload: fetchRequests} = useRemote(useCallback(async (signal: AbortSignal) => {
+      const res = await fetch(`/api/v1/admin/name-requests?status=${statusFilter}`, {signal});
+      if (!res.ok) throw new Error(String(res.status));
+      {
         const data = await res.json();
+        signal.throwIfAborted();
         setRequests(data.requests || []);
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [statusFilter]);
-
-  useEffect(() => {
-    fetchRequests();
-  }, [fetchRequests]);
+  }, [statusFilter]), 0);
 
   async function handleApprove(r: NameRequestRow) {
     setNotice(null);
+    setApproving(r.id);
     setProcessing(true);
     try {
       const res = await fetch(`/api/v1/admin/name-requests/${r.id}/review`, {
@@ -74,8 +72,11 @@ export function NameRequestsClient() {
         return;
       }
       setNotice({ type: "success", text: data.message });
-      fetchRequests();
+      await fetchRequests();
+    } catch {
+      setNotice({type:"error",text:"Periksa koneksi sebelum mencoba lagi."});
     } finally {
+      setApproving(null);
       setProcessing(false);
     }
   }
@@ -112,7 +113,7 @@ export function NameRequestsClient() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="records workflow space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
@@ -169,6 +170,10 @@ export function NameRequestsClient() {
       )}
 
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
+        <div className="flex items-center gap-3 p-4 flex-wrap">
+          <input type="search" aria-label="Cari pengajuan nama" placeholder="Cari ID, nama lama, atau nama baru" className="ui-input max-w-sm" value={query} onChange={e=>setQuery(e.target.value)}/>
+          <span className="work-tag">{visible.length} pengajuan</span>
+        </div>
         <div tabIndex={0} role="region" aria-label="Daftar pengajuan nama" className="table-wrapper">
           <table className="responsive-table text-sm text-left">
             <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-600">
@@ -181,20 +186,20 @@ export function NameRequestsClient() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {loading ? (
+              {loadError ? (<tr><td colSpan={5} className="p-4"><Problem text={loadError} retry={fetchRequests} /></td></tr>) : loading ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
-                    Memuat pengajuan perubahan nama...
+                    <Skeleton label="Memuat pengajuan perubahan nama..." />
                   </td>
                 </tr>
-              ) : requests.length === 0 ? (
+              ) : visible.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
-                    Tidak ada pengajuan perubahan nama.
+                    {search?"Tidak ada pengajuan yang cocok.":"Tidak ada pengajuan perubahan nama."}
                   </td>
                 </tr>
               ) : (
-                requests.map((r) => (
+                visible.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-50">
                     <th scope="row" className="px-4 py-3">
                       <div className="font-mono font-bold text-slate-900">
@@ -247,7 +252,7 @@ export function NameRequestsClient() {
                             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                           >
                             <Check className="w-3.5 h-3.5" />
-                            ACC
+                            {approving === r.id ? <Pending>Menyetujui…</Pending> : "ACC"}
                           </button>
                           <button
                             type="button"
