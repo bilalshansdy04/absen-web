@@ -1,3 +1,5 @@
+import { workerScope } from "@/lib/dashboard";
+import { getFeatures } from "@/lib/features";
 import { NextRequest, NextResponse } from "next/server";
 import { ensureDb } from "@/lib/db";
 import { requireRole, WEB_ADMIN_ROLES } from "@/lib/auth";
@@ -39,6 +41,8 @@ export async function GET(req: NextRequest) {
   const startDate = `${monthPrefix}-01`;
   const endDate = `${monthPrefix}-31`;
 
+  const team = req.nextUrl.searchParams.get("team") || "";
+  if (team && !(await getFeatures()).team) return NextResponse.json({error:"Fitur tim nonaktif."},{status:403});
   const db = await ensureDb();
   const res = await db.execute({
     sql: `SELECT
@@ -47,9 +51,9 @@ export async function GET(req: NextRequest) {
           FROM attendance_logs a
           JOIN users u ON u.id = a.user_id
           WHERE a.attendance_date >= ? AND a.attendance_date <= ?
-          ORDER BY a.attendance_date ASC, a.check_in_at ASC
-          LIMIT 1000`,
-    args: [startDate, endDate],
+            AND ${workerScope}
+          ORDER BY a.attendance_date ASC, a.check_in_at ASC`,
+    args: [startDate, endDate, team, team],
   });
 
   const days: Record<
