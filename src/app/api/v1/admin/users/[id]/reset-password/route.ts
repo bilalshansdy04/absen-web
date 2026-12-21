@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ensureDb, getDefaultPassword } from "@/lib/db";
+import { randomBytes } from "node:crypto";
+import { ensureDb } from "@/lib/db";
 import {
   hashPassword,
   MOBILE_WORKER_ROLES,
@@ -46,7 +47,7 @@ export async function POST(
   }
 
   const employeeCode = String(row.employee_code);
-  const defaultPassword = getDefaultPassword(employeeCode);
+  const defaultPassword = randomBytes(18).toString("base64url");
   const passwordHash = await hashPassword(defaultPassword);
 
   await db.execute({
@@ -57,6 +58,6 @@ export async function POST(
   return NextResponse.json({
     ok: true,
     default_password: defaultPassword,
-    message: `Kata sandi ${employeeCode} direset ke bawaan.`,
+    message: `Kata sandi ${employeeCode} direset.`,
   });
 }

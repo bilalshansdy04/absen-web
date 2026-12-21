@@ -1,12 +1,15 @@
 "use client";
+import { Pending } from "@/components/Feedback";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { ShieldCheck, Lock, User, AlertCircle } from "lucide-react";
+import { ShieldCheck, Lock, User, Eye, EyeOff, ArrowRight, Check, CalendarDays, Users } from "lucide-react";
 import { useBranding } from "@/components/BrandingProvider";
 
 export default function LoginPage() {
+  const [show, setShow] = useState(false);
+  const [enter, setEnter] = useState(false);
   const router = useRouter();
   const branding = useBranding();
   const [employeeCode, setEmployeeCode] = useState("");
@@ -16,14 +19,15 @@ export default function LoginPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || enter) return;
     setError("");
     setLoading(true);
     try {
       const res = await fetch("/api/v1/auth/login", {
-        method: "POST",
+        method: "POST", signal: AbortSignal.timeout(20000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          employee_code: employeeCode.trim(),
+          identifier: employeeCode.trim(),
           password,
           client: "web",
         }),
@@ -34,6 +38,7 @@ export default function LoginPage() {
         return;
       }
 
+      setEnter(true);
       if (data.user?.is_first_login) {
         router.push("/change-password");
       } else {
@@ -47,79 +52,38 @@ export default function LoginPage() {
     }
   }
 
-  return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
-            {branding.logo_url ? <Image unoptimized src={`${branding.logo_url}?v=${encodeURIComponent(branding.updated_at || "")}`} alt="" width={40} height={40} className="size-10 rounded-lg object-cover" /> : <ShieldCheck className="w-6 h-6" aria-hidden="true" />}
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">
-              {branding.app_name}
-            </h1>
-            <p className="text-xs text-slate-500">
-              Pantau kehadiran dan kelola akun.
-            </p>
-          </div>
-        </div>
-
-        {error && (
-          <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              ID Karyawan
-            </label>
-            <div className="relative">
-              <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-              <input
-                type="text"
-                name="employee_code"
-                autoComplete="username"
-                spellCheck={false}
-                required
-                value={employeeCode}
-                onChange={(e) => setEmployeeCode(e.target.value)}
-                placeholder="Contoh: CUST-001"
-                className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 uppercase"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Kata Sandi
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-              <input
-                type="password"
-                name="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Masukkan kata sandi"
-                className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold rounded-lg text-sm transition cursor-pointer"
-          >
-            {loading ? "Memverifikasi…" : "Masuk"}
-          </button>
-        </form>
+  const logo = <span className="orbit-logo">{branding.logo_url ?
+    <Image unoptimized src={branding.logo_url+"?v="+encodeURIComponent(branding.updated_at || "")} alt="" width={44} height={44} className="size-full rounded-xl object-cover" /> : <ShieldCheck />}</span>;
+  return <main className={"orbit-login"+(enter?" orbit-enter":"")}>
+    <section className="orbit-space">
+      <h1 className="relative z-10 flex items-center gap-3 text-xl font-bold tracking-tight">{logo}<span className="break-all">{branding.app_name}</span></h1>
+      <div className="orbit-solar" aria-hidden>
+        <div className="orbit-core"><Check size={68} strokeWidth={3}/></div>
+        <span><CalendarDays /></span><span><Users /></span><span><ShieldCheck /></span>
       </div>
-    </div>
-  );
+      <div className="relative z-10 hidden lg:block">
+        <p className="text-4xl font-semibold leading-tight tracking-tight xl:text-5xl">Satu pandangan.<br/>Seluruh tim.</p>
+        <p className="mt-3 text-sm text-white/80">Pantau kehadiran, jadwal, dan pengajuan hari ini.</p>
+      </div>
+    </section>
+    <section className="grid place-items-center px-6 py-12">
+      <form onSubmit={handleSubmit} className="orbit-form w-full max-w-sm">
+        <p className="mb-3 text-xs font-bold uppercase tracking-[.18em] text-[var(--brand-primary)]">Portal admin</p>
+        <h2 className="text-3xl font-semibold tracking-tight">Selamat datang</h2>
+        <p className="mt-2 mb-8 text-sm text-slate-600">Masuk dengan akun administrator Anda.</p>
+        <label htmlFor="employee" className="text-sm font-semibold">Username atau ID Karyawan</label>
+        <div className="orbit-field"><User/><input id="employee" name="employee_code" required autoComplete="username" spellCheck={false} placeholder="Contoh: bilal332"
+          value={employeeCode} onChange={e=>setEmployeeCode(e.target.value)} className="ui-input uppercase" /></div>
+        <label htmlFor="password" className="text-sm font-semibold">Kata Sandi</label>
+        <div className="orbit-field"><Lock/><input id="password" type={show?"text":"password"} name="password" required autoComplete="current-password"
+          placeholder="Masukkan kata sandi" value={password} onChange={e=>setPassword(e.target.value)} className="ui-input"/>
+          <button type="button" aria-label={show?"Sembunyikan sandi":"Tampilkan sandi"} onClick={()=>setShow(!show)}>{show?<EyeOff size={18}/>:<Eye size={18}/>}</button>
+        </div>
+        {error && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+        <button disabled={loading || enter} type="submit" className="ui-button ui-primary flex min-h-13 w-full items-center justify-center gap-3">
+          {loading || enter ? <Pending>{enter?"Membuka portal…":"Memeriksa akun…"}</Pending> : <>Masuk ke Dashboard <ArrowRight size={17}/></>}
+        </button>
+      </form>
+    </section>
+  </main>;
 }

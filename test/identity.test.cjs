@@ -1,0 +1,116 @@
+const ts=require("typescript"), fs=require("fs"), assert=require("node:assert/strict");
+process.env.TURSO_DATABASE_URL="file::memory:";
+delete process.env.TURSO_AUTH_TOKEN;
+require.extensions['.ts']=(m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f,"utf8").replaceAll('"@/', '"'+process.cwd().replaceAll("\\","/")+'/src/'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,f);
+const {NextRequest}=require('next/server'), {signJwt}=require('../src/lib/auth.ts');
+const route=s=>require('../src/app/api/v1/'+s+'/route.ts');
+require('node:test')('new accounts receive unique identities while legacy logins keep working', async t => {
+  const {getDb,ensureDb}=require('../src/lib/db.ts');
+  const {hashPassword}=require('../src/lib/auth.ts');
+  const db=getDb();
+  t.after(()=>db.close());
+  await db.execute(`CREATE TABLE users (
+    id TEXT PRIMARY KEY, employee_code TEXT NOT NULL UNIQUE, full_name TEXT NOT NULL,
+    password_hash TEXT NOT NULL, role_code TEXT NOT NULL CHECK(role_code IN ('sys_custodian','web_admin','fld_office','fld_coord','fld_member')),
+    is_first_login INTEGER NOT NULL DEFAULT 1, is_active INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT, created_at TEXT DEFAULT (datetime('now'))
+  )`);
+  await db.execute({sql:"INSERT INTO users (id,employee_code,full_name,password_hash,role_code) VALUES ('legacy','CHK-001','Ayu Sari',?,'fld_member')",args:[await hashPassword("legacy-test-password")]});
+  await ensureDb();
+  const legacy=(await db.execute("SELECT username FROM users WHERE id='legacy'")).rows[0];
+  assert.match(legacy.username,/^[a-z][a-z0-9]{5,15}$/);
+  const headers={Authorization:"Bearer "+await signJwt({id:"root",employee_code:"CUST-001",role_code:"sys_custodian"})};
+  await db.execute("INSERT INTO users (id,employee_code,full_name,password_hash,role_code,is_first_login) VALUES ('root','CUST-001','Admin','-','sys_custodian',0)");
+  const request=(body,auth={})=>new NextRequest("http://localhost/",{method:"POST",headers:auth,body:JSON.stringify(body)});
+  const login=async body=>route('auth/login').POST(request(body));
+  for (const identifier of ['chk-001',legacy.username.toUpperCase()]) {
+    const response=await login({employee_code:identifier,password:'legacy-test-password',client:'mobile'});
+    assert.equal(response.status,200);
+    assert.equal((await response.json()).user.employee_code,'CHK-001');
+  }
+  const create=async username=>route('admin/users').POST(request({full_name:'Bilal Syamsudin',username},headers));
+  const results=await Promise.all([create('shans004'), create('SHANS004')]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
+  const data=await results.find(r=>r.ok).json();
+  assert.match(data.user.employee_code,/^\d{10}$/);
+  assert.equal(data.user.username,'shans004');
+  assert.equal(data.user.is_first_login,true);
+  assert.equal((await login({identifier:data.user.username,password:data.default_password,client:'mobile'})).status,200);
+  assert.equal((await login({identifier:data.user.username,password:data.default_password,client:'web'})).status,403);
+  const edit=await route('admin/users/[id]').PATCH(new NextRequest('http://localhost/',{method:'PATCH',headers,body:JSON.stringify({employee_code:'1234567890'})}),{params:Promise.resolve({id:data.user.id})});
+  assert.equal(edit.status,400);
+
+  const organization=async (data, auth=headers)=>route("admin/organization").POST(request(data,auth));
+  assert.equal((await organization({action:"create",kind:"branch",name:"Jakarta"},{})).status,401);
+  assert.equal((await organization({action:"create",kind:"branch",name:"Jakarta"})).status,200);
+  const branch=(await db.execute("SELECT id FROM organization_units WHERE name='Jakarta'")).rows[0].id;
+  assert.equal((await organization({action:"create",kind:"team",name:"Tim A",parent:branch})).status,400);
+  assert.equal((await organization({action:"create",kind:"division",name:"Operasional",parent:branch})).status,200);
+  const division=(await db.execute("SELECT id FROM organization_units WHERE kind='division'")).rows[0].id;
+  assert.equal((await organization({action:"create",kind:"team",name:"Tim A",parent:division})).status,200);
+  assert.equal((await organization({action:"create",kind:"position",name:"Supervisor"})).status,200);
+  const position=(await db.execute("SELECT id FROM organization_units WHERE kind='position'")).rows[0].id;
+  const team=(await db.execute("SELECT id FROM organization_units WHERE kind='team'")).rows[0].id;
+  assert.equal((await organization({action:"assign",id:"legacy",unit:team,position})).status,200);
+  assert.equal((await organization({action:"assign",id:"root",unit:team,position})).status,400);
+  assert.equal((await organization({action:"remove",id:position})).status,409);
+  assert.equal((await organization({action:"remove",id:branch})).status,409);
+  assert.equal((await organization({action:"assign",id:"legacy"})).status,200);
+  assert.equal((await organization({action:"remove",id:position})).status,200);
+
+  const roles = data=>route("admin/mobile-roles").POST(request(data,headers));
+  assert.equal((await roles({action:"create",name:"Admin",permissions:[]})).status,400);
+  assert.equal((await roles({action:"create",name:"Tim Lapangan",permissions:["requests","offline"]})).status,200);
+  assert.equal((await roles({action:"create",name:"Laporan",permissions:["recap"]})).status,200);
+  const role=(await db.execute("SELECT id FROM mobile_roles WHERE name='Tim Lapangan'")).rows[0].id;
+  const withRole=await route('admin/users').POST(request({full_name:'Pekerja Lapangan',mobile_role_id:role},headers));
+  assert.equal(withRole.status,201);
+  const assigned=(await withRole.json()).user;
+  assert.equal((await db.execute({sql:"SELECT primary_role_id FROM employee_mobile_roles WHERE user_id=?",args:[assigned.id]})).rows[0].primary_role_id,role);
+  const extra=(await db.execute("SELECT id FROM mobile_roles WHERE name='Laporan'")).rows[0].id;
+  assert.equal((await roles({action:"assign",id:"root",primary:role,additional:[]})).status,400);
+  assert.equal((await roles({action:"assign",id:"legacy",primary:role,additional:[extra]})).status,200);
+  assert.equal((await roles({action:"archive",id:extra})).status,409);
+  assert.equal((await roles({action:"bulkAssign",ids:["legacy","root"],primary:extra,additional:[]})).status,400);
+  assert.equal((await db.execute("SELECT primary_role_id FROM employee_mobile_roles WHERE user_id='legacy'")).rows[0].primary_role_id,role);
+  assert.equal((await roles({action:"bulkAssign",ids:[assigned.id],primary:role,additional:[]})).status,200);
+  assert.equal((await db.execute("SELECT actor FROM mobile_access_audit WHERE action='bulkAssign'")).rows[0].actor,"CUST-001");
+  await db.execute("UPDATE users SET is_first_login=0 WHERE id='legacy'");
+  const authHeader={Authorization:"Bearer "+await signJwt({id:"legacy",employee_code:"CHK-001",role_code:"fld_member"})};
+  const call=(name)=>route(name).GET(new NextRequest("http://localhost/",{headers:authHeader}));
+  assert.equal((await call("notifications")).status,403);
+  assert.equal((await call("attendance/requests")).status,200);
+  const {getFeatures}=require("../src/lib/features.ts");
+  const features=await getFeatures("legacy");
+  assert.equal(features.recap,true);
+  assert.equal(features.nameRequests,false);
+  assert.equal(features.offline,null);
+  assert.equal(features.checkIn,false);
+  assert.equal((await route("attendance/check-in").POST(request({},authHeader))).status,403);
+  assert.equal((await roles({action:"policy",target:"role",id:role,radius:250,hours:16})).status,200);
+  assert.equal((await roles({action:"policy",target:"account",id:"legacy",radius:400,hours:null})).status,200);
+  const p=await require("../src/lib/mobile-roles.ts").attendancePolicyOverrides("legacy");
+  assert.deepEqual(p,{radius:400,offlineHours:16});
+  const override = (permission,rule)=>roles({action:"override",id:"legacy",permission,rule});
+  assert.equal((await override("notifications","allow")).status,200);
+  assert.equal((await call("attendance/team")).status,403);
+  assert.equal((await roles({action:"edit",id:role,name:"Tim Lapangan",permissions:["requests","offline","teamView"],teamScope:"branch"})).status,200);
+  const assign=(id,unit)=>organization({action:"assign",id,unit,position:null});
+  assert.equal((await assign("legacy",team)).status,200);
+  assert.equal((await assign(assigned.id,division)).status,200);
+  const visibleTeam=await call("attendance/team");
+  assert.equal(visibleTeam.status,200);
+  assert.deepEqual((await visibleTeam.json()).members.map(r=>r.employee_code),[assigned.employee_code]);
+  assert.equal((await call("notifications")).status,200);
+  assert.equal((await override("requests","deny")).status,200);
+  assert.equal((await call("attendance/requests")).status,403);
+  await db.execute("UPDATE mobile_permission_overrides SET expires_at='2020-01-01T00:00:00.000Z' WHERE permission='requests'");
+  assert.equal((await call("attendance/requests")).status,200);
+  assert.equal((await override("offline","allow")).status,200);
+  assert.equal((await getFeatures("legacy")).offline,null);
+  assert.equal((await override("notifications","inherit")).status,200);
+  assert.equal((await call("notifications")).status,403);
+  assert.equal((await roles({action:"assign",id:"legacy",primary:"",additional:[]})).status,200);
+  assert.equal((await roles({action:"archive",id:extra})).status,200);
+  assert.equal((await call("notifications")).status,200);
+});

@@ -69,26 +69,9 @@ export async function PATCH(
       args.push(body.is_active ? 1 : 0);
     }
 
-    if (typeof body.employee_code === "string") {
-      const nextCode = body.employee_code.trim().toUpperCase();
-      if (!nextCode) {
-        return NextResponse.json(
-          { error: "ID Karyawan tidak boleh kosong." },
-          { status: 400 }
-        );
-      }
-      const dup = await db.execute({
-        sql: `SELECT id FROM users WHERE UPPER(employee_code) = ? AND id != ? LIMIT 1`,
-        args: [nextCode, id],
-      });
-      if (dup.rows.length > 0) {
-        return NextResponse.json(
-          { error: `ID Karyawan ${nextCode} sudah digunakan.` },
-          { status: 409 }
-        );
-      }
-      updates.push("employee_code = ?");
-      args.push(nextCode);
+    if (typeof body.employee_code === "string" &&
+        body.employee_code.trim().toUpperCase() !== String(row.employee_code).toUpperCase()) {
+      return NextResponse.json({ error: "ID Karyawan bersifat permanen." }, { status: 400 });
     }
 
     if (typeof body.full_name === "string") {

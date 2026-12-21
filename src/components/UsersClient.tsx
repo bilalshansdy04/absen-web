@@ -1,5 +1,11 @@
 "use client";
+import { Pending } from "@/components/Feedback";
+import { Skeleton, Problem, useRemote } from "./Feedback";
 
+import { Avatar, Panel, Pager } from "./RecordTools";
+import { ImportEmployees } from "./ImportEmployees";
+import { UserHistoryClient } from "./UserHistoryClient";
+import { LayoutGrid, List } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useCallback, useRef } from "react";
 import {
@@ -25,6 +31,7 @@ type RoleCode =
 interface UserRow {
   id: string;
   employee_code: string;
+  username?: string | null;
   full_name: string;
   role_code: RoleCode;
   role_label: string;
@@ -35,19 +42,34 @@ interface UserRow {
 }
 
 export function UsersClient({
-  currentUserRole,
+  currentUserRole, today, mobileRoles = [],
 }: {
+  today:string;
   currentUserRole: RoleCode;
+  mobileRoles?: {id:string;name:string}[];
 }) {
+  const [grid,setGrid]=useState(false);
+  const [role,setRole]=useState("");
+  const [selected,setSelected]=useState<UserRow|null>(null);
+  const [page,setPage]=useState(1);
+  const [pagination,setPagination]=useState({page:1,pages:1,total:0});
   const [users, setUsers] = useState<UserRow[]>([]);
   const [search, setSearch] = useState("");
   const [showDeletedTab, setShowDeletedTab] = useState(false);
-  const [loading, setLoading] = useState(true);
 
-  const [employeeCode, setEmployeeCode] = useState("");
+  const [username, setUsername] = useState("");
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggestionError, setSuggestionError] = useState(false);
+  const [suggestionVersion, refreshSuggestions] = useState(0);
   const [fullName, setFullName] = useState("");
-  const [roleCode, setRoleCode] = useState<RoleCode>("fld_member");
-  const [nextCodes, setNextCodes] = useState<Record<string, string>>({});
+  const [creationRole, setCreationRole] = useState("fld_member");
+  const [importOpen,setImportOpen]=useState(false);
+  const [createOpen,setCreateOpen]=useState(false);
+  const [createError,setCreateError]=useState("");
+  const [credentials,setCredentials]=useState<{id:string;username:string;password:string;name:string}|null>(null);
+  const [showPassword,setShowPassword]=useState(false);
+  const [copyStatus,setCopyStatus]=useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const [notice, setNotice] = useState<{
@@ -56,7 +78,6 @@ export function UsersClient({
   } | null>(null);
 
   const [editingUser, setEditingUser] = useState<UserRow | null>(null);
-  const [editCode, setEditCode] = useState("");
   const [editName, setEditName] = useState("");
   const [editRole, setEditRole] = useState<RoleCode>("fld_member");
   const [editPassword, setEditPassword] = useState("");
@@ -93,7 +114,6 @@ export function UsersClient({
 
   function openEditModal(u: UserRow) {
     setEditingUser(u);
-    setEditCode(u.employee_code);
     setEditName(u.full_name);
     setEditRole(u.role_code);
     setEditPassword("");
@@ -107,7 +127,6 @@ export function UsersClient({
     setActionLoadingText("Menyimpan perubahan akun...");
     try {
       const payload: Record<string, string> = {
-        employee_code: editCode.trim().toUpperCase(),
         full_name: editName.trim().toUpperCase(),
         role_code: editRole,
       };
@@ -130,7 +149,7 @@ export function UsersClient({
       }
       setNotice({
         type: "success",
-        text: `Data akun ${payload.employee_code} berhasil diperbarui.`,
+        text: `Data akun ${editingUser.employee_code} berhasil diperbarui.`,
       });
       setEditingUser(null);
       await fetchUsers();
@@ -200,39 +219,52 @@ export function UsersClient({
     }
   }
 
-  const fetchUsers = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
+  const {loading, error: loadError, reload: fetchUsers} = useRemote(useCallback(async (signal: AbortSignal) => {
+      const params = new URLSearchParams({page:String(page),role});
       if (search.trim()) params.set("q", search.trim());
       if (showDeletedTab) params.set("deleted", "true");
       const qs = params.toString() ? `?${params.toString()}` : "";
-      const res = await fetch(`/api/v1/admin/users${qs}`);
-      if (res.ok) {
+      const res = await fetch(`/api/v1/admin/users${qs}`, {signal});
+      if (!res.ok) throw new Error(String(res.status));
+      {
         const data = await res.json();
+        signal.throwIfAborted();
+        setPagination({page:data.page,pages:data.pages,total:data.total});
         setUsers(data.users || []);
-        if (data.next_codes) {
-          setNextCodes(data.next_codes);
-          setEmployeeCode((prev) => {
-            if (!prev || /^(ADM|ADMW|ADMK|ADMO|CHK)-\d{3}$/.test(prev)) {
-              return data.next_codes[roleCode] || prev;
-            }
-            return prev;
-          });
-        }
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [search, showDeletedTab]);
+  }, [search, showDeletedTab, page, role]), 220);
 
   useEffect(() => {
-    fetchUsers();
-  }, [fetchUsers]);
+    const name = fullName.trim();
+    if (!name) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setSuggesting(true);
+      setSuggestionError(false);
+      try {
+        const res = await fetch("/api/v1/admin/users/username-suggestions?" +
+          new URLSearchParams({name}), {signal: controller.signal});
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        controller.signal.throwIfAborted();
+        setSuggestions(data.usernames);
+        setUsername(current => current || data.usernames[0] || "");
+      } catch {
+        if (!controller.signal.aborted) setSuggestionError(true);
+      } finally {
+        if (!controller.signal.aborted) setSuggesting(false);
+      }
+    }, 450);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [fullName, suggestionVersion]);
 
   async function handleCreateUser(e: React.FormEvent) {
     e.preventDefault();
     setNotice(null);
+    setCreateError("");
     setSubmitting(true);
     setActionLoadingText("Menambahkan akun baru...");
     try {
@@ -240,25 +272,26 @@ export function UsersClient({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          employee_code: employeeCode.trim().toUpperCase(),
-          full_name: fullName.trim().toUpperCase(),
-          role_code: roleCode,
+          username: username.trim(),
+          full_name: fullName.trim(),
+          role_code: creationRole.startsWith("mobile:") ? "fld_member" : creationRole,
+          mobile_role_id: creationRole.startsWith("mobile:") ? creationRole.slice(7) : undefined,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setNotice({ type: "error", text: data.error || "Gagal membuat akun." });
+        setCreateError(data.error || "Gagal membuat akun.");
         return;
       }
-      setNotice({
-        type: "success",
-        text: `Akun ${data.user.employee_code} (${data.user.role_label}) berhasil dibuat! Kata sandi bawaan: ${data.default_password}`,
-      });
-      setEmployeeCode("");
+      setCredentials({id:data.user.employee_code, username:data.user.username, password:data.default_password, name:data.user.full_name});
+      setUsername("");
+      setSuggestions([]);
+      setSuggesting(false);
       setFullName("");
+      setCreationRole("fld_member");
       await fetchUsers();
     } catch {
-      setNotice({ type: "error", text: "Gagal terhubung ke server." });
+      setCreateError("Gagal mengonfirmasi akun. Periksa daftar sebelum mencoba lagi.");
     } finally {
       setSubmitting(false);
       setActionLoadingText(null);
@@ -266,6 +299,9 @@ export function UsersClient({
   }
 
   async function handleToggleActive(u: UserRow) {
+    if (actionLoadingText) return;
+    setActionLoadingText("Mengubah status akun…");
+    try {
     setNotice(null);
     const res = await fetch(`/api/v1/admin/users/${u.id}`, {
       method: "PATCH",
@@ -280,7 +316,10 @@ export function UsersClient({
       });
       return;
     }
-    fetchUsers();
+    await fetchUsers();
+    } catch {
+      setNotice({type:"error", text:"Gagal memperbarui status. Periksa koneksi."});
+    } finally { setActionLoadingText(null); }
   }
 
   async function handleResetPassword(u: UserRow) {
@@ -309,11 +348,11 @@ export function UsersClient({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="records space-y-5">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Manajemen Akun</h1>
         <p className="text-sm text-slate-500">
-          Buat akun anggota, reset kata sandi bawaan, dan atur status aktif
+          Pilih nama untuk melihat profil, statistik, dan riwayat presensi.
         </p>
       </div>
 
@@ -334,75 +373,106 @@ export function UsersClient({
         </div>
       )}
 
-      {/* Form Buat Akun */}
-      <form
-        onSubmit={handleCreateUser}
-        className="bg-white p-5 rounded-xl border border-slate-200 space-y-4"
-      >
-        <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-          <UserPlus className="w-4 h-4 text-emerald-600" />
-          <span>Tambah Akun Baru</span>
-        </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="ui-button ui-primary inline-flex gap-2 items-center" onClick={()=>{
+          setCreateOpen(true);setCreateError("");
+        }}><UserPlus size={17}/>Tambah akun</button>
+        <button type="button" className="ui-button" onClick={()=>setImportOpen(true)}>Impor Excel</button>
+        <Link className="ui-button inline-flex items-center" href="/mobile-roles">Role mobile</Link>
+        <Link className="ui-button inline-flex items-center" href="/organization">Organisasi</Link>
+      </div>
 
+      {importOpen&&<ImportEmployees roles={mobileRoles} close={()=>setImportOpen(false)} onComplete={()=>void fetchUsers()}/>}
+      {createOpen&&<Panel title={credentials?"Akun berhasil dibuat":"Tambah akun"} busy={submitting} close={()=>{
+        setCreateOpen(false);setCredentials(null);setShowPassword(false);setCopyStatus("");
+      }}>
+      {credentials ? <div className="ui-panel space-y-4">
+        <div className="flex gap-3 items-center"><Avatar name={credentials.name}/><strong>{credentials.name}</strong></div>
+        <dl className="grid gap-3 text-sm">
+          <div><dt>ID Karyawan</dt><dd className="font-mono">{credentials.id}</dd></div>
+          <div><dt>Username</dt><dd className="font-mono">{credentials.username}</dd></div>
+          <div><dt>Kata sandi sementara</dt><dd className="font-mono break-all">{showPassword?credentials.password:"••••••••••••"}</dd></div>
+        </dl>
+        <p className="text-sm text-slate-600">Simpan informasi ini sebelum menutup panel. Pengguna wajib mengganti kata sandi saat login pertama.</p>
+        <div className="flex gap-2 flex-wrap">
+          <button type="button" className="ui-button" onClick={()=>setShowPassword(value=>!value)}>
+            {showPassword?"Sembunyikan sandi":"Tampilkan sandi"}
+          </button>
+          <button type="button" className="ui-button" onClick={async()=>{
+            try {
+              await navigator.clipboard.writeText("ID Karyawan: "+credentials.id+"\\nUsername: "+credentials.username+"\\nKata sandi sementara: "+credentials.password);
+              setCopyStatus("Informasi login disalin.");
+            } catch { setCopyStatus("Gagal menyalin. Tampilkan sandi untuk menyalin manual."); }
+          }}>Salin informasi login</button>
+          <button type="button" className="ui-button ui-primary" onClick={()=>{
+            setCredentials(null);setShowPassword(false);setCopyStatus("");
+          }}>Buat akun lagi</button>
+        </div>
+        {copyStatus&&<p role="status">{copyStatus}</p>}
+      </div> : <form
+        onSubmit={handleCreateUser}
+        className="ui-panel account-form space-y-4"
+      >
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">
-              ID Karyawan (Otomatis)
-            </label>
-            <input
-              type="text"
-              required
-              value={employeeCode}
-              onChange={(e) => setEmployeeCode(e.target.value)}
-              placeholder={nextCodes[roleCode] || "CHK-001"}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 font-mono uppercase"
-            />
-          </div>
           <div className="md:col-span-2">
-            <label className="block text-xs font-medium text-slate-600 mb-1">
+            <label htmlFor="new-account-name" className="block text-xs font-medium text-slate-600 mb-1">
               Nama Lengkap
             </label>
             <input
               type="text"
               required
+              id="new-account-name"
+              maxLength={160}
               value={fullName}
-              onChange={(e) => setFullName(e.target.value.toUpperCase())}
+              onChange={(e) => {
+                setFullName(e.target.value);
+                setSuggestions([]);
+                setUsername("");
+                setSuggesting(false);
+                setSuggestionError(false);
+              }}
               placeholder="BUDI SANTOSO"
               className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 uppercase"
             />
+          </div>
+          <div>
+            <label htmlFor="new-account-username" className="block text-xs font-medium text-slate-600 mb-1">Username</label>
+            <input id="new-account-username" className="ui-input bg-white" value={username}
+              onChange={e=>setUsername(e.target.value.toLowerCase())} autoComplete="off" maxLength={16}
+              pattern="[a-z][a-z0-9]{5,15}" placeholder="Dibuat otomatis" aria-describedby="username-help"/>
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">
               Peran (Role)
             </label>
             <select
-              value={roleCode}
-              onChange={(e) => {
-                const nextRole = e.target.value as RoleCode;
-                setRoleCode(nextRole);
-                if (nextCodes[nextRole]) {
-                  setEmployeeCode(nextCodes[nextRole]);
-                }
-              }}
+              aria-label="Role akun baru"
+              value={creationRole}
+              onChange={(e) => setCreationRole(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white"
             >
-              <option value="fld_member">
-                Operasional / Checker (Mobile)
-              </option>
-              <option value="fld_coord">
-                Admin Operasional (Mobile)
-              </option>
-              <option value="fld_office">
-                Admin Kantor (Mobile)
-              </option>
+              <option value="fld_member">Karyawan · akses bawaan</option>
+              {mobileRoles.map(role=><option key={role.id} value={"mobile:"+role.id}>{role.name} (Mobile)</option>)}
               {currentUserRole === "sys_custodian" && (
                 <>
-                  <option value="web_admin">Admin Web (Web)</option>
+                  <option value="web_admin">Admin (Web)</option>
                   <option value="sys_custodian">Super Admin (Web)</option>
                 </>
               )}
             </select>
           </div>
+        </div>
+        {createError&&<p role="alert" className="text-sm text-red-700">{createError}</p>}
+        <div id="username-help" className="space-y-2 text-sm">
+          <p className="text-slate-600">ID karyawan dibuat saat akun disimpan.</p>
+          {fullName.trim() && <div className="flex flex-wrap gap-2 items-center" aria-busy={suggesting}>
+            {suggesting ? <Pending>Mencari username…</Pending> : suggestions.map(value =>
+              <button key={value} type="button" className="ui-button" aria-pressed={username===value}
+                onClick={()=>setUsername(value)}>{value}</button>)}
+            <button type="button" className="ui-button" disabled={suggesting||submitting}
+              onClick={()=>refreshSuggestions(value=>value+1)}>Saran baru</button>
+          </div>}
+          {suggestionError && <p role="status">Saran belum tersedia. Kamu bisa mengisi username atau membiarkannya dibuat saat disimpan.</p>}
         </div>
 
         <div className="flex justify-end">
@@ -411,10 +481,11 @@ export function UsersClient({
             disabled={submitting}
             className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
           >
-            {submitting ? "Membuat..." : "Buat Akun"}
+            {submitting ? <Pending>Membuat…</Pending> : "Buat Akun"}
           </button>
         </div>
-      </form>
+      </form>}
+      </Panel>}
 
       {/* Search, Tabs & Table */}
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
@@ -423,7 +494,7 @@ export function UsersClient({
             <div className="inline-flex rounded-lg border border-slate-300 bg-slate-50 p-1 self-start">
               <button
                 type="button"
-                onClick={() => setShowDeletedTab(false)}
+                onClick={() => {setShowDeletedTab(false);setPage(1);}}
                 className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
                   !showDeletedTab
                     ? "bg-emerald-600 text-white"
@@ -434,7 +505,7 @@ export function UsersClient({
               </button>
               <button
                 type="button"
-                onClick={() => setShowDeletedTab(true)}
+                onClick={() => {setShowDeletedTab(true);setPage(1);}}
                 className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
                   showDeletedTab
                     ? "bg-rose-600 text-white"
@@ -450,18 +521,32 @@ export function UsersClient({
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Cari akun" onChange={(e) => {setSearch(e.target.value);setPage(1);}}
               placeholder="Cari ID atau nama..."
               className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
             />
           </div>
         </div>
 
+        <div className="record-tools">
+          <select className="ui-input max-w-60" aria-label="Filter peran" value={role} onChange={e=>{setRole(e.target.value);setPage(1);}}>
+            <option value="">Semua peran</option>
+            <option value="fld_member">Operasional / Checker</option>
+            <option value="fld_coord">Admin Operasional</option>
+            <option value="fld_office">Admin Kantor</option>
+            <option value="web_admin">Admin Web</option>
+            <option value="sys_custodian">Super Admin</option>
+          </select>
+          <div className="record-choice">
+            <button aria-label="Tabel akun" aria-pressed={!grid} onClick={()=>setGrid(false)}><List size={18}/></button>
+            <button aria-label="Kartu akun" aria-pressed={grid} onClick={()=>setGrid(true)}><LayoutGrid size={18}/></button>
+          </div>
+        </div>
         <div
           tabIndex={0}
           role="region"
           aria-labelledby="users-table-caption"
-          className="table-wrapper"
+          className={"table-wrapper"+(grid && users.length && !loading && !loadError?" people-grid":"")}
         >
           <table className="responsive-table text-sm text-left">
             <caption id="users-table-caption" className="sr-only">
@@ -487,13 +572,13 @@ export function UsersClient({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {loading ? (
+              {loadError ? (<tr><td colSpan={5} className="p-4"><Problem text={loadError} retry={fetchUsers} /></td></tr>) : loading ? (
                 <tr>
                   <td
                     colSpan={5}
                     className="px-4 py-8 text-center text-slate-500"
                   >
-                    Memuat daftar akun...
+                    <Skeleton label="Memuat daftar akun..." />
                   </td>
                 </tr>
               ) : users.length === 0 ? (
@@ -519,11 +604,10 @@ export function UsersClient({
                         className="px-4 py-3 font-mono font-semibold text-slate-800"
                       >
                         {u.employee_code}
+                        {u.username && <span className="block text-xs font-normal text-slate-600">@{u.username}</span>}
                       </th>
                       <td data-label="Nama Lengkap" className="px-4 py-3">
-                        <div className="font-medium text-slate-900">
-                          {u.full_name}
-                        </div>
+                        <button className="person-name" onClick={()=>setSelected(u)}><Avatar name={u.full_name}/><span>{u.full_name}</span></button>
                         {u.deleted_at ? (
                           <span className="inline-block mt-0.5 text-[11px] px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-medium">
                             Dihapus: {u.deleted_at}
@@ -595,7 +679,7 @@ export function UsersClient({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleResetPassword(u)}
+                                onClick={() => {if(confirm("Reset kata sandi "+u.full_name+"?")) void handleResetPassword(u);}}
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-medium cursor-pointer"
                               >
                                 <KeyRound className="w-3.5 h-3.5" />
@@ -622,7 +706,11 @@ export function UsersClient({
             </tbody>
           </table>
         </div>
+        {!loadError && !loading && <Pager {...pagination} change={setPage}/>}
       </div>
+      {selected && <Panel title="Detail karyawan" close={()=>setSelected(null)}>
+        <UserHistoryClient userId={selected.id} compact defaultStartDate={new Date(Date.parse(today)-30*86400000).toISOString().slice(0,10)} defaultEndDate={today}/>
+      </Panel>}
 
       {/* Modal Edit Akun */}
       <dialog
@@ -630,7 +718,7 @@ export function UsersClient({
         {...({ closedby: "any" } as Record<string, string>)}
         aria-labelledby="edit-user-title"
         onClose={() => setEditingUser(null)}
-        className="photo-dialog m-auto rounded-2xl max-w-md w-[calc(100%-2rem)] p-0 overflow-hidden shadow-xl border border-slate-200 bg-white"
+        className="photo-dialog account-edit m-auto rounded-2xl max-w-md w-[calc(100%-2rem)] p-0 overflow-auto shadow-xl border border-slate-200 bg-white"
       >
         {editingUser && (
           <form onSubmit={handleSaveEdit}>
@@ -653,13 +741,12 @@ export function UsersClient({
             <div className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">
-                  ID Karyawan / Username
+                  ID Karyawan
                 </label>
                 <input
                   type="text"
                   required
-                  value={editCode}
-                  onChange={(e) => setEditCode(e.target.value)}
+                  value={editingUser.employee_code} readOnly
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 uppercase"
                 />
               </div>
@@ -693,7 +780,7 @@ export function UsersClient({
                   <option value="fld_office">Admin Kantor (Mobile)</option>
                   {currentUserRole === "sys_custodian" && (
                     <>
-                      <option value="web_admin">Admin Web (Web)</option>
+                      <option value="web_admin">Admin (Web)</option>
                       <option value="sys_custodian">Super Admin (Web)</option>
                     </>
                   )}
@@ -725,7 +812,7 @@ export function UsersClient({
                 disabled={savingEdit}
                 className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
-                {savingEdit ? "Menyimpan..." : "Simpan Perubahan"}
+                {savingEdit ? <Pending>Menyimpan…</Pending> : "Simpan Perubahan"}
               </button>
             </div>
           </form>
@@ -770,7 +857,7 @@ export function UsersClient({
                 onClick={handleConfirmDelete}
                 className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
-                {deleting ? "Menghapus..." : "Ya, Hapus Akun"}
+                {deleting ? <Pending>Menghapus…</Pending> : "Ya, Hapus Akun"}
               </button>
             </div>
           </div>

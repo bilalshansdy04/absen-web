@@ -18,7 +18,7 @@ export function getDb(): Client {
   return clientInstance;
 }
 
-export function getDefaultPassword(_employeeCode?: string): string {
+function getDefaultPassword(): string {
   return "jatim123";
 }
 
@@ -222,7 +222,7 @@ export async function ensureDb(): Promise<Client> {
         const seedName = (
           process.env.SEED_CUSTODIAN_NAME || "System Custodian"
         ).trim();
-        const defaultPass = getDefaultPassword(seedCode);
+        const defaultPass = getDefaultPassword();
         const hash = await bcrypt.hash(defaultPass, 10);
 
         await db.execute({

@@ -12,31 +12,35 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
       employee_code?: string;
+      identifier?: string;
       password?: string;
       client?: "web" | "mobile";
     };
 
-    const employeeCode = (body.employee_code || "").trim().toUpperCase();
+    const input = body.identifier ?? body.employee_code;
+    const identifier = typeof input === "string" ? input.trim() : "";
     const password = body.password || "";
 
-    if (!employeeCode || !password) {
+    if (!identifier || !password) {
       return NextResponse.json(
-        { error: "ID Karyawan dan kata sandi wajib diisi." },
+        { error: "Username atau ID Karyawan dan kata sandi wajib diisi." },
         { status: 400 }
       );
     }
 
     const db = await ensureDb();
     const res = await db.execute({
-      sql: `SELECT id, employee_code, full_name, password_hash, role_code, is_first_login, is_active
-            FROM users WHERE UPPER(employee_code) = ? LIMIT 1`,
-      args: [employeeCode],
+      sql: `SELECT id, employee_code, username, full_name, password_hash, role_code, is_first_login, is_active, deleted_at,
+            (SELECT r.name FROM employee_mobile_roles a JOIN mobile_roles r ON r.id=a.primary_role_id AND r.archived=0
+             WHERE a.user_id=users.id) AS mobile_role_name
+            FROM users WHERE UPPER(employee_code) = ? OR lower(username) = ? LIMIT 1`,
+      args: [identifier.toUpperCase(), identifier.toLowerCase()],
     });
 
     const row = res.rows[0];
-    if (!row) {
+    if (!row || row.deleted_at) {
       return NextResponse.json(
-        { error: "ID Karyawan atau kata sandi salah." },
+        { error: "Identitas atau kata sandi salah." },
         { status: 401 }
       );
     }
@@ -51,7 +55,7 @@ export async function POST(req: NextRequest) {
     const valid = await verifyPassword(password, String(row.password_hash));
     if (!valid) {
       return NextResponse.json(
-        { error: "ID Karyawan atau kata sandi salah." },
+        { error: "Identitas atau kata sandi salah." },
         { status: 401 }
       );
     }
@@ -79,9 +83,10 @@ export async function POST(req: NextRequest) {
     const userPayload = {
       id: String(row.id),
       employee_code: String(row.employee_code),
+      username: row.username ? String(row.username) : null,
       full_name: String(row.full_name),
       role_code: roleCode,
-      role_label: ROLE_LABELS[roleCode],
+      role_label: roleCode.startsWith("fld_") && row.mobile_role_name ? String(row.mobile_role_name) : ROLE_LABELS[roleCode],
       is_first_login: Number(row.is_first_login) === 1,
     };
 
