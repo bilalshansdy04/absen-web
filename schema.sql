@@ -1,6 +1,7 @@
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   employee_code TEXT NOT NULL UNIQUE,
+  username TEXT COLLATE NOCASE,
   full_name TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   role_code TEXT NOT NULL CHECK (role_code IN ('sys_custodian', 'web_admin', 'fld_office', 'fld_coord', 'fld_member')),
@@ -10,6 +11,12 @@ CREATE TABLE IF NOT EXISTS users (
   created_by TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS team_members (
+  member_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  coordinator_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_team_coord ON team_members(coordinator_id);
 
 CREATE TABLE IF NOT EXISTS attendance_logs (
   id TEXT PRIMARY KEY,
@@ -100,4 +107,90 @@ CREATE TABLE IF NOT EXISTS notification_reads (
   user_id TEXT NOT NULL REFERENCES users(id),
   read_at TEXT NOT NULL DEFAULT (datetime('now'))
   ,PRIMARY KEY (notification_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS attendance_sync (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  action TEXT NOT NULL,
+  day TEXT NOT NULL,
+  captured TEXT NOT NULL,
+  received TEXT NOT NULL,
+  lat REAL NOT NULL, lng REAL NOT NULL, address TEXT NOT NULL,
+  photo TEXT, state TEXT NOT NULL, reason TEXT,
+  lease TEXT, expires INTEGER, reviewer TEXT, reviewed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sync_user ON attendance_sync(user_id,received);
+CREATE INDEX IF NOT EXISTS idx_sync_state ON attendance_sync(state,received);
+
+CREATE TABLE IF NOT EXISTS shifts (
+  user_id TEXT NOT NULL REFERENCES users(id),
+  day TEXT NOT NULL,
+  name TEXT NOT NULL, start TEXT NOT NULL, finish TEXT NOT NULL,
+  site TEXT NOT NULL, grace INTEGER NOT NULL, author TEXT NOT NULL,
+  PRIMARY KEY(user_id,day)
+);
+CREATE INDEX IF NOT EXISTS idx_shifts_day ON shifts(day);
+CREATE TABLE IF NOT EXISTS staff_requests (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
+  kind TEXT NOT NULL CHECK(kind IN ('Izin','Cuti','Koreksi')),
+  first_day TEXT NOT NULL, last_day TEXT NOT NULL, reason TEXT NOT NULL,
+  proposed_in TEXT, proposed_out TEXT, original_id TEXT, original_in TEXT, original_out TEXT,
+  status TEXT NOT NULL DEFAULT 'Menunggu' CHECK(status IN ('Menunggu','Disetujui','Ditolak')),
+  note TEXT, reviewer TEXT, reviewed_at TEXT, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_requests_owner ON staff_requests(user_id,first_day,last_day);
+CREATE INDEX IF NOT EXISTS idx_requests_status ON staff_requests(status,created_at);
+
+CREATE TABLE IF NOT EXISTS organization_units (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK(kind IN ('branch','division','team','position')),
+  name TEXT NOT NULL,
+  parent_id TEXT REFERENCES organization_units(id) ON DELETE RESTRICT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS organization_unit_name
+  ON organization_units(kind, coalesce(parent_id,''), lower(name));
+CREATE TABLE IF NOT EXISTS employee_organization (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  unit_id TEXT REFERENCES organization_units(id) ON DELETE RESTRICT,
+  position_id TEXT REFERENCES organization_units(id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS mobile_roles (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+  permissions TEXT NOT NULL,
+  team_scope TEXT NOT NULL DEFAULT 'team',
+  archived INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS employee_mobile_roles (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  primary_role_id TEXT NOT NULL REFERENCES mobile_roles(id) ON DELETE RESTRICT,
+  additional_role_ids TEXT NOT NULL DEFAULT '[]'
+);
+
+CREATE TABLE IF NOT EXISTS mobile_permission_overrides (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  permission TEXT NOT NULL,
+  allowed INTEGER NOT NULL CHECK (allowed IN (0,1)),
+  expires_at TEXT,
+  reason TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY(user_id, permission)
+);
+
+CREATE TABLE IF NOT EXISTS mobile_attendance_policy (
+  target_type TEXT NOT NULL CHECK(target_type IN ('role','account')),
+  target_id TEXT NOT NULL,
+  radius INTEGER CHECK(radius BETWEEN 25 AND 50000),
+  offline_hours INTEGER CHECK(offline_hours BETWEEN 1 AND 168),
+  PRIMARY KEY(target_type,target_id)
+);
+
+CREATE TABLE IF NOT EXISTS mobile_access_audit (
+  id TEXT PRIMARY KEY,
+  actor TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target TEXT NOT NULL,
+  details TEXT NOT NULL,
+  created_at TEXT NOT NULL
 );
