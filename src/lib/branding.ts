@@ -17,9 +17,14 @@ export const DEFAULT_BRANDING: Branding = {
   updated_at: null,
 };
 
+const selectBrand = "SELECT key, value, updated_at FROM app_settings WHERE key IN ('app_name', 'primary_color', 'background_color', 'logo_ref')";
+
 export async function getBranding(): Promise<Branding> {
   const db = await ensureDb();
-  const result = await db.execute("SELECT key, value, updated_at FROM app_settings WHERE key IN ('app_name', 'primary_color', 'background_color', 'logo_ref')");
+  return fromRows(await db.execute(selectBrand));
+}
+
+function fromRows(result: import("@libsql/client").ResultSet): Branding {
   const values = new Map(result.rows.map((row) => [String(row.key), String(row.value)]));
   const updatedAt = result.rows.map((row) => String(row.updated_at || "")).sort().at(-1) || null;
   return {
@@ -31,11 +36,31 @@ export async function getBranding(): Promise<Branding> {
   };
 }
 
+export async function saveBranding(brand: Pick<Branding, "app_name" | "primary_color" | "background_color">, employeeCode: string, reset = false) {
+  const db = await ensureDb();
+  const values = [
+    ["app_name", brand.app_name],
+    ["primary_color", brand.primary_color],
+    ["background_color", brand.background_color],
+  ];
+  if (reset) values.push(["logo_ref", ""]);
+  const results = await db.batch([
+    ...values.map(([key, value]) => ({
+      sql: upsert,
+      args: [key, value, employeeCode],
+    })),
+    selectBrand,
+  ], "write");
+  return fromRows(results[results.length - 1]);
+}
+
 export async function saveSetting(key: "app_name" | "primary_color" | "background_color" | "logo_ref", value: string, employeeCode: string) {
   const db = await ensureDb();
   await db.execute({
-    sql: `INSERT INTO app_settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+    sql: upsert,
     args: [key, value, employeeCode],
   });
 }
+
+const upsert = `INSERT INTO app_settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`;

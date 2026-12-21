@@ -9,7 +9,8 @@ const BrandingContext = createContext<Branding>({ app_name: "CN Presensi", prima
 export function BrandingProvider({ initial, children }: { initial: Branding; children: React.ReactNode }) {
   const [branding, setBranding] = useState(initial);
   useEffect(() => {
-    const refresh = async () => {
+    const refresh = async (event: Event) => {
+      if (event instanceof CustomEvent && event.detail) return setBranding(event.detail);
       try {
         const response = await fetch("/api/v1/branding", { cache: "no-store" });
         if (response.ok) setBranding(await response.json());
