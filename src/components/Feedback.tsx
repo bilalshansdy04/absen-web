@@ -1,0 +1,156 @@
+"use client";
+
+import Image from "next/image";
+import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { AlertCircle, CheckCircle2, LoaderCircle, X, Inbox, CircleHelp } from "lucide-react";
+
+export function Pending({ children }: { children: ReactNode }) {
+  return <span role="status" className="inline-flex items-center justify-center gap-2 align-middle">
+    <LoaderCircle aria-hidden className="size-4 shrink-0 motion-safe:animate-spin" />{children}
+  </span>;
+}
+
+export function ActionButton({ pending, label, disabled, children, ...props }:
+  ButtonHTMLAttributes<HTMLButtonElement> & { pending: boolean; label: string }) {
+  return <button {...props} disabled={pending || disabled} aria-busy={pending}>
+    {pending ? <Pending>{label}</Pending> : children}
+  </button>;
+}
+
+export function Skeleton({ label, rows = 3 }: { label: string; rows?: number }) {
+  return <span role="status" className="block w-full space-y-3 py-2">
+    <span className="sr-only">{label}</span>
+    {Array.from({length: rows}, (_, i) => <span key={i} className="flex items-center gap-4 motion-safe:animate-pulse">
+      <span className="size-9 shrink-0 rounded-xl bg-slate-200" />
+      <span className="grow space-y-2"><span className="block h-3 w-2/3 rounded bg-slate-200" />
+        <span className="block h-2 w-2/5 rounded bg-slate-100" /></span>
+      <span className="block h-6 w-1/6 rounded-full bg-slate-100" />
+    </span>)}
+  </span>;
+}
+
+export function Problem({ text, retry }: { text: string; retry?: () => void }) {
+  return <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+    <AlertCircle aria-hidden className="size-4" /><span className="min-w-40 flex-1">{text}</span>
+    {retry && <button type="button" className="px-2 py-1 font-semibold underline" onClick={retry}>Coba lagi</button>}
+  </div>;
+}
+
+export function notify(text: string) {
+  window.dispatchEvent(new CustomEvent("admin-notice", { detail: text }));
+}
+
+export function Toast() {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    let timer: number;
+    const show = (event: Event) => {
+      setText((event as CustomEvent<string>).detail);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setText(""), 4000);
+    };
+    window.addEventListener("admin-notice", show);
+    return () => { clearTimeout(timer); window.removeEventListener("admin-notice", show); };
+  }, []);
+  return <div role="status" aria-live="polite" className="fixed bottom-5 right-5 z-[100] max-w-[calc(100vw-2.5rem)]">
+    {text && <div className="ui-arrive flex items-center gap-3 rounded-2xl bg-slate-950 px-4 py-3 text-sm text-white shadow-xl">
+      <CheckCircle2 className="size-5 text-green-300" aria-hidden />{text}
+      <button type="button" aria-label="Tutup pesan" className="p-2" onClick={() => setText("")}><X className="size-4" /></button>
+    </div>}
+  </div>;
+}
+
+export function Confirm({ title, children, onClose, onConfirm, action }: {
+  title: string; children: ReactNode; action: string; onClose: () => void; onConfirm: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  return <dialog ref={dialog} aria-label={title} onCancel={onClose}
+    className="ui-arrive m-auto w-[min(90vw,26rem)] rounded-2xl p-6 shadow-xl backdrop:bg-slate-950/45">
+    <h2 className="text-lg font-semibold">{title}</h2>
+    <div className="my-4 text-sm text-slate-600">{children}</div>
+    <div className="flex justify-end gap-2">
+      <button type="button" className="ui-button" onClick={onClose}>Batal</button>
+      <button type="button" className="ui-button ui-primary" onClick={onConfirm}>{action}</button>
+    </div>
+  </dialog>;
+}
+
+export function useRemote(load: (signal: AbortSignal) => Promise<void>, delay = 0) {
+  const request = useRef<AbortController | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const reload = useCallback(async () => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(true);
+    setError("");
+    try {
+      await load(AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]));
+    } catch (e) {
+      if (!controller.signal.aborted) setError(e instanceof Error && e.message === "401"
+        ? "Sesi berakhir. Masuk kembali untuk melanjutkan." : "Data gagal dimuat. Periksa koneksi.");
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }, [load]);
+  useEffect(() => {
+    const timer = window.setTimeout(reload, delay);
+    return () => { window.clearTimeout(timer); request.current?.abort(); };
+  }, [reload, delay]);
+  return { loading, error, reload };
+}
+
+export function Photo({src, alt, className, loading}: {
+  src: string; alt: string; className: string; loading?: "lazy" | "eager";
+}) {
+  const [ready, setReady] = useState("");
+  const [failed, setFailed] = useState("");
+  if (failed === src) return <button type="button" className="ui-button" onClick={event => {
+    event.stopPropagation();
+    setFailed("");
+  }}>Foto gagal dimuat · Coba lagi</button>;
+  return <span className={loading === "lazy" ? "absolute inset-0" : "relative block min-h-24"}>
+    {ready !== src && <span role="status" className="absolute inset-0 rounded-xl bg-slate-200 motion-safe:animate-pulse">
+      <span className="sr-only">Memuat foto…</span></span>}
+    <Image unoptimized width={960} height={1280} key={src} alt={alt} src={src} loading={loading ?? "eager"}
+      onLoad={() => setReady(src)} onError={() => setFailed(src)}
+      className={className + (ready === src ? "" : " opacity-0")} />
+  </span>;
+}
+
+export function EmptyState({ children }: {children: ReactNode}) {
+  return <div className="flex flex-col items-center gap-3 p-6 text-center text-sm text-slate-600">
+    <span className="rounded-full bg-slate-100 p-3"><Inbox className="size-6" aria-hidden /></span>
+    {children}
+  </div>;
+}
+
+export function Hint({ text }: {text: string}) {
+  return <span className="group relative inline-flex">
+    <button type="button" aria-label={text} className="rounded-full p-2 text-slate-500"><CircleHelp aria-hidden className="size-4" /></button>
+    <span role="tooltip" className="pointer-events-none absolute bottom-full right-0 z-10 hidden w-52 rounded-xl bg-slate-900 p-3 text-xs font-normal text-white group-focus-within:block group-hover:block">{text}</span>
+  </span>;
+}
+
+export function WorkerSelect({workers,onSelect}: {workers: {id:string;label:string}[];onSelect?: (id:string)=>void}) {
+  const [text, setText] = useState("");
+  const worker = workers.find(w => w.label === text);
+  return <label>Pekerja
+    <input required list="worker-options" className="ui-input mt-1" autoComplete="off"
+      placeholder="Cari nama atau ID" value={text} onChange={event => {
+        const value = event.target.value;
+        setText(value);
+        const selected = workers.find(w => w.label === value);
+        onSelect?.(selected?.id ?? "");
+        event.target.setCustomValidity(selected ? "" : "Pilih pekerja dari daftar.");
+      }} />
+    <datalist id="worker-options">{workers.map(w => <option key={w.id} value={w.label}/>)}</datalist>
+    <input type="hidden" name="user" value={worker?.id ?? ""} />
+  </label>;
+}

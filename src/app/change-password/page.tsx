@@ -1,4 +1,5 @@
 "use client";
+import { Pending } from "@/components/Feedback";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -104,7 +105,7 @@ export default function ChangePasswordPage() {
             disabled={loading}
             className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold rounded-lg text-sm transition cursor-pointer"
           >
-            {loading ? "Menyimpan..." : "Simpan Kata Sandi Baru"}
+            {loading ? <Pending>Menyimpan…</Pending> : "Simpan Kata Sandi Baru"}
           </button>
         </form>
       </div>

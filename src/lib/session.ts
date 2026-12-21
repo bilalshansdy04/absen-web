@@ -1,3 +1,5 @@
+import { ensureDb } from "./db";
+import { getFeatures } from "./features";
 import { redirect } from "next/navigation";
 import { getAuthUser, ROLE_LABELS } from "./auth";
 import type { AdminSessionUser } from "@/components/AdminShell";
@@ -19,7 +21,22 @@ export async function requireAdminPageSession(options?: {
     redirect("/logs");
   }
 
+  const db = await ensureDb();
+  const [features, result] = await Promise.all([
+    getFeatures(),
+    db.execute(`SELECT
+      (SELECT COUNT(*) FROM staff_requests WHERE status='Menunggu') AS staff,
+      (SELECT COUNT(*) FROM name_change_requests WHERE status='PENDING') AS names,
+      (SELECT COUNT(*) FROM attendance_sync WHERE state='review') AS offline`),
+  ]);
+  const counts = result.rows[0];
   return {
+    features,
+    pending: {
+      "/requests": features.requests ? Number(counts.staff) : 0,
+      "/name-requests": features.nameRequests ? Number(counts.names) : 0,
+      "/sync": Number(counts.offline),
+    },
     id: user.id,
     employee_code: user.employee_code,
     full_name: user.full_name,
