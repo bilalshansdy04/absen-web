@@ -1,6 +1,8 @@
 "use client";
+import { Pending } from "@/components/Feedback";
+import { Skeleton, Problem, useRemote } from "./Feedback";
 
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   Send,
   Eye,
@@ -26,7 +28,6 @@ export function SettingsClient() {
   const [channelId, setChannelId] = useState("");
   const [showToken, setShowToken] = useState(false);
 
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [notice, setNotice] = useState<{
@@ -34,31 +35,25 @@ export function SettingsClient() {
     text: string;
   } | null>(null);
 
-  async function loadSettings() {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/v1/admin/settings/telegram");
-      if (res.ok) {
+  const {loading, error: loadError, reload: loadSettings} = useRemote(useCallback(async (signal: AbortSignal) => {
+      const res = await fetch("/api/v1/admin/settings/telegram", {signal});
+      if (!res.ok) throw new Error(String(res.status));
+      {
         const data = (await res.json()) as TelegramSettingsState;
+        signal.throwIfAborted();
         setStatus(data);
         setChannelId(data.channel_id || "");
       }
-    } finally {
-      setLoading(false);
-    }
-  }
+  }, []), 0);
 
-  useEffect(() => {
-    loadSettings();
-  }, []);
-
+  const dirty = !!botToken || channelId !== (status?.channel_id || "");
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setNotice(null);
     setSaving(true);
     try {
       const res = await fetch("/api/v1/admin/settings/telegram", {
-        method: "PUT",
+        method: "PUT", signal:AbortSignal.timeout(30000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           bot_token: botToken.trim() || undefined,
@@ -91,7 +86,7 @@ export function SettingsClient() {
     setTesting(true);
     try {
       const res = await fetch("/api/v1/admin/settings/telegram/test", {
-        method: "POST",
+        method: "POST", signal:AbortSignal.timeout(30000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           bot_token: botToken.trim() || undefined,
@@ -118,15 +113,14 @@ export function SettingsClient() {
   }
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-5 max-w-4xl" data-settings-dirty={dirty} data-settings-busy={saving || testing}>
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-slate-900">
             Koneksi Telegram
           </h2>
           <p className="text-sm text-slate-500">
-            Atur Bot Token dan Private Channel ID sebagai penyimpanan foto
-            presensi gratis (khusus System Custodian)
+            Hubungkan bot ke channel privat untuk menyimpan foto presensi.
           </p>
         </div>
 
@@ -165,16 +159,16 @@ export function SettingsClient() {
 
       <form
         onSubmit={handleSave}
-        className="bg-white p-6 rounded-xl border border-slate-200 space-y-5"
+        className="ui-panel space-y-5"
       >
-        {loading ? (
+        {loadError ? (<Problem text={loadError} retry={loadSettings} />) : loading ? (
           <div className="text-sm text-slate-400 py-4">
-            Memuat konfigurasi Telegram...
+            <Skeleton label="Memuat konfigurasi Telegram..." />
           </div>
         ) : (
-          <>
+          <fieldset className="space-y-5 min-w-0" disabled={saving || testing}>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
+              <label htmlFor="telegram-token" className="block text-sm font-medium text-slate-700 mb-1">
                 Telegram Bot Token
               </label>
               {status?.bot_token_masked && (
@@ -188,6 +182,7 @@ export function SettingsClient() {
               )}
               <div className="relative">
                 <input
+                  id="telegram-token" autoComplete="off"
                   type={showToken ? "text" : "password"}
                   value={botToken}
                   onChange={(e) => setBotToken(e.target.value)}
@@ -214,13 +209,13 @@ export function SettingsClient() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
+              <label htmlFor="telegram-channel" className="block text-sm font-medium text-slate-700 mb-1">
                 Private Channel ID
               </label>
               <input
                 type="text"
                 required
-                value={channelId}
+                id="telegram-channel" value={channelId}
                 onChange={(e) => setChannelId(e.target.value)}
                 placeholder="Contoh: -1001234567890"
                 className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
@@ -230,27 +225,28 @@ export function SettingsClient() {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="prefs-actions">
+              {dirty && <small>Belum disimpan</small>}
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || testing || !dirty}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
               >
                 <Save className="w-4 h-4" />
-                {saving ? "Menyimpan..." : "Simpan Konfigurasi"}
+                {saving ? <Pending>Menyimpan…</Pending> : "Simpan Konfigurasi"}
               </button>
 
               <button
                 type="button"
                 onClick={handleTest}
-                disabled={testing}
+                disabled={saving || testing}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold disabled:opacity-50 cursor-pointer"
               >
                 <PlugZap className="w-4 h-4 text-sky-600" />
-                {testing ? "Menguji..." : "Uji Koneksi Bot & Channel"}
+                {testing ? <Pending>Menguji…</Pending> : "Uji Koneksi Bot & Channel"}
               </button>
             </div>
-          </>
+          </fieldset>
         )}
       </form>
 
