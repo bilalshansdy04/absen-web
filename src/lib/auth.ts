@@ -29,7 +29,7 @@ export const MOBILE_WORKER_ROLES: RoleCode[] = [
 
 export const ROLE_LABELS: Record<RoleCode, string> = {
   sys_custodian: "Super Admin",
-  web_admin: "Admin Web",
+  web_admin: "Admin",
   fld_office: "Admin Kantor",
   fld_coord: "Admin Operasional",
   fld_member: "Operasional / Checker",
