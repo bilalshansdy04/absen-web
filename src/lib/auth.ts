@@ -30,10 +30,14 @@ export const MOBILE_WORKER_ROLES: RoleCode[] = [
 export const ROLE_LABELS: Record<RoleCode, string> = {
   sys_custodian: "Super Admin",
   web_admin: "Admin",
-  fld_office: "Admin Kantor",
-  fld_coord: "Admin Operasional",
-  fld_member: "Operasional / Checker",
+  fld_office: "Staf Kantor",
+  fld_coord: "Koordinator Tim",
+  fld_member: "Karyawan",
 };
+
+export function accountRoleLabel(role: RoleCode, primaryRoleName?: string | null) {
+  return MOBILE_WORKER_ROLES.includes(role) && primaryRoleName ? primaryRoleName : ROLE_LABELS[role];
+}
 
 export const ROLE_PREFIXES: Record<RoleCode, string> = {
   sys_custodian: "ADM",

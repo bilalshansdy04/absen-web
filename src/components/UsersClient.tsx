@@ -5,6 +5,7 @@ import { Skeleton, Problem, useRemote } from "./Feedback";
 import { Avatar, Panel, Pager } from "./RecordTools";
 import { ImportEmployees } from "./ImportEmployees";
 import { UserHistoryClient } from "./UserHistoryClient";
+import { AccountLoginInfo } from "./AccountLoginInfo";
 import { LayoutGrid, List } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useCallback, useRef } from "react";
@@ -68,8 +69,7 @@ export function UsersClient({
   const [createOpen,setCreateOpen]=useState(false);
   const [createError,setCreateError]=useState("");
   const [credentials,setCredentials]=useState<{id:string;username:string;password:string;name:string}|null>(null);
-  const [showPassword,setShowPassword]=useState(false);
-  const [copyStatus,setCopyStatus]=useState("");
+  const [temporaryPasswords,setTemporaryPasswords]=useState<Record<string,string>>({});
   const [submitting, setSubmitting] = useState(false);
 
   const [notice, setNotice] = useState<{
@@ -151,6 +151,13 @@ export function UsersClient({
         type: "success",
         text: `Data akun ${editingUser.employee_code} berhasil diperbarui.`,
       });
+      if (payload.new_password) {
+        setTemporaryPasswords(current=>{
+          const next = {...current};
+          delete next[editingUser.id];
+          return next;
+        });
+      }
       setEditingUser(null);
       await fetchUsers();
     } catch {
@@ -284,6 +291,7 @@ export function UsersClient({
         return;
       }
       setCredentials({id:data.user.employee_code, username:data.user.username, password:data.default_password, name:data.user.full_name});
+      setTemporaryPasswords(current=>({...current,[data.user.id]:data.default_password}));
       setUsername("");
       setSuggestions([]);
       setSuggesting(false);
@@ -320,31 +328,6 @@ export function UsersClient({
     } catch {
       setNotice({type:"error", text:"Gagal memperbarui status. Periksa koneksi."});
     } finally { setActionLoadingText(null); }
-  }
-
-  async function handleResetPassword(u: UserRow) {
-    setNotice(null);
-    setActionLoadingText(`Mereset kata sandi ${u.employee_code}...`);
-    try {
-      const res = await fetch(`/api/v1/admin/users/${u.id}/reset-password`, {
-        method: "POST",
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setNotice({
-          type: "error",
-          text: data.error || "Gagal reset sandi.",
-        });
-        return;
-      }
-      setNotice({
-        type: "success",
-        text: `Kata sandi ${u.employee_code} direset ke: ${data.default_password}`,
-      });
-      await fetchUsers();
-    } finally {
-      setActionLoadingText(null);
-    }
   }
 
   return (
@@ -384,31 +367,12 @@ export function UsersClient({
 
       {importOpen&&<ImportEmployees roles={mobileRoles} close={()=>setImportOpen(false)} onComplete={()=>void fetchUsers()}/>}
       {createOpen&&<Panel title={credentials?"Akun berhasil dibuat":"Tambah akun"} busy={submitting} close={()=>{
-        setCreateOpen(false);setCredentials(null);setShowPassword(false);setCopyStatus("");
+        setCreateOpen(false);setCredentials(null);
       }}>
-      {credentials ? <div className="ui-panel space-y-4">
+      {credentials ? <div className="space-y-4">
         <div className="flex gap-3 items-center"><Avatar name={credentials.name}/><strong>{credentials.name}</strong></div>
-        <dl className="grid gap-3 text-sm">
-          <div><dt>ID Karyawan</dt><dd className="font-mono">{credentials.id}</dd></div>
-          <div><dt>Username</dt><dd className="font-mono">{credentials.username}</dd></div>
-          <div><dt>Kata sandi sementara</dt><dd className="font-mono break-all">{showPassword?credentials.password:"••••••••••••"}</dd></div>
-        </dl>
-        <p className="text-sm text-slate-600">Simpan informasi ini sebelum menutup panel. Pengguna wajib mengganti kata sandi saat login pertama.</p>
-        <div className="flex gap-2 flex-wrap">
-          <button type="button" className="ui-button" onClick={()=>setShowPassword(value=>!value)}>
-            {showPassword?"Sembunyikan sandi":"Tampilkan sandi"}
-          </button>
-          <button type="button" className="ui-button" onClick={async()=>{
-            try {
-              await navigator.clipboard.writeText("ID Karyawan: "+credentials.id+"\\nUsername: "+credentials.username+"\\nKata sandi sementara: "+credentials.password);
-              setCopyStatus("Informasi login disalin.");
-            } catch { setCopyStatus("Gagal menyalin. Tampilkan sandi untuk menyalin manual."); }
-          }}>Salin informasi login</button>
-          <button type="button" className="ui-button ui-primary" onClick={()=>{
-            setCredentials(null);setShowPassword(false);setCopyStatus("");
-          }}>Buat akun lagi</button>
-        </div>
-        {copyStatus&&<p role="status">{copyStatus}</p>}
+        <AccountLoginInfo employeeCode={credentials.id} username={credentials.username} temporaryPassword={credentials.password}/>
+        <button type="button" className="ui-button" onClick={()=>setCredentials(null)}>Buat akun lagi</button>
       </div> : <form
         onSubmit={handleCreateUser}
         className="ui-panel account-form space-y-4"
@@ -531,9 +495,9 @@ export function UsersClient({
         <div className="record-tools">
           <select className="ui-input max-w-60" aria-label="Filter peran" value={role} onChange={e=>{setRole(e.target.value);setPage(1);}}>
             <option value="">Semua peran</option>
-            <option value="fld_member">Operasional / Checker</option>
-            <option value="fld_coord">Admin Operasional</option>
-            <option value="fld_office">Admin Kantor</option>
+            <option value="fld_member">Karyawan</option>
+            <option value="fld_coord">Koordinator Tim</option>
+            <option value="fld_office">Staf Kantor</option>
             <option value="web_admin">Admin Web</option>
             <option value="sys_custodian">Super Admin</option>
           </select>
@@ -679,11 +643,11 @@ export function UsersClient({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => {if(confirm("Reset kata sandi "+u.full_name+"?")) void handleResetPassword(u);}}
+                                onClick={() => setSelected(u)}
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-medium cursor-pointer"
                               >
                                 <KeyRound className="w-3.5 h-3.5" />
-                                Reset Sandi
+                                Info Login
                               </button>
                               {currentUserRole === "sys_custodian" && (
                                 <button
@@ -709,7 +673,10 @@ export function UsersClient({
         {!loadError && !loading && <Pager {...pagination} change={setPage}/>}
       </div>
       {selected && <Panel title="Detail karyawan" close={()=>setSelected(null)}>
-        <UserHistoryClient userId={selected.id} compact defaultStartDate={new Date(Date.parse(today)-30*86400000).toISOString().slice(0,10)} defaultEndDate={today}/>
+        <UserHistoryClient key={selected.id} userId={selected.id} compact
+          defaultStartDate={new Date(Date.parse(today)-30*86400000).toISOString().slice(0,10)} defaultEndDate={today}
+          temporaryPassword={temporaryPasswords[selected.id]}
+          onPasswordIssued={password=>setTemporaryPasswords(current=>({...current,[selected.id]:password}))}/>
       </Panel>}
 
       {/* Modal Edit Akun */}
@@ -772,12 +739,12 @@ export function UsersClient({
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white"
                 >
                   <option value="fld_member">
-                    Operasional / Checker (Mobile)
+                    Karyawan (Mobile)
                   </option>
                   <option value="fld_coord">
-                    Admin Operasional (Mobile)
+                    Koordinator Tim (Mobile)
                   </option>
-                  <option value="fld_office">Admin Kantor (Mobile)</option>
+                  <option value="fld_office">Staf Kantor (Mobile)</option>
                   {currentUserRole === "sys_custodian" && (
                     <>
                       <option value="web_admin">Admin (Web)</option>

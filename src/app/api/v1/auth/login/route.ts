@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ensureDb } from "@/lib/db";
 import {
   AUTH_COOKIE_NAME,
-  ROLE_LABELS,
+  accountRoleLabel,
   RoleCode,
   signJwt,
   verifyPassword,
@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Akun lapangan (Admin Kantor / Operasional / Checker) hanya dapat mengakses aplikasi mobile.",
+            "Akun karyawan hanya dapat mengakses aplikasi mobile.",
         },
         { status: 403 }
       );
@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
       username: row.username ? String(row.username) : null,
       full_name: String(row.full_name),
       role_code: roleCode,
-      role_label: roleCode.startsWith("fld_") && row.mobile_role_name ? String(row.mobile_role_name) : ROLE_LABELS[roleCode],
+      role_label: accountRoleLabel(roleCode, row.mobile_role_name ? String(row.mobile_role_name) : null),
       is_first_login: Number(row.is_first_login) === 1,
     };
 

@@ -6,7 +6,7 @@ import {
   hashPassword,
   MOBILE_WORKER_ROLES,
   requireRole,
-  ROLE_LABELS,
+  accountRoleLabel,
   RoleCode,
   WEB_ADMIN_ROLES,
 } from "@/lib/auth";
@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
       username: r.username ? String(r.username) : null,
       full_name: String(r.full_name),
       role_code: roleCode,
-      role_label: roleCode.startsWith("fld_") && r.mobile_role_name ? String(r.mobile_role_name) : ROLE_LABELS[roleCode],
+      role_label: accountRoleLabel(roleCode, r.mobile_role_name ? String(r.mobile_role_name) : null),
       is_first_login: Number(r.is_first_login) === 1,
       is_active: Number(r.is_active) === 1,
       deleted_at: r.deleted_at ? String(r.deleted_at) : null,
@@ -169,13 +169,13 @@ export async function POST(req: NextRequest) {
           username,
           full_name: fullName,
           role_code: requestedRole,
-          role_label: ROLE_LABELS[requestedRole],
+          role_label: accountRoleLabel(requestedRole),
           is_first_login: true,
           is_active: true,
         },
         default_password: defaultPassword,
       },
-      { status: 201 }
+      { status: 201, headers: { "Cache-Control": "private, no-store" } }
     );
   } catch (error) {
     console.error("Create user error:", error);

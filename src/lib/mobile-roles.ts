@@ -71,3 +71,14 @@ export async function monitoringScope(userId:string, legacyCoordinator:boolean):
   });
   return [...teamScopes].reverse().find(scope=>rows.some(row=>row.team_scope===scope)) ?? (legacyCoordinator?"legacy":"team");
 }
+
+export async function readPrimaryMobileRoleName(userId: string) {
+  const db = await ensureDb();
+  const {rows} = await db.execute({
+    sql: `SELECT r.name FROM employee_mobile_roles a
+          JOIN mobile_roles r ON r.id=a.primary_role_id AND r.archived=0
+          WHERE a.user_id=?`,
+    args: [userId],
+  });
+  return typeof rows[0]?.name === "string" ? rows[0].name : null;
+}

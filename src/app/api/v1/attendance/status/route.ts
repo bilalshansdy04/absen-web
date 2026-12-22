@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { monitoringScope } from "@/lib/mobile-roles";
+import { monitoringScope, readPrimaryMobileRoleName } from "@/lib/mobile-roles";
 import { getFeatures } from "@/lib/features";
 import { ensureDb } from "@/lib/db";
-import { ALL_ROLE_CODES, requireRole, ROLE_LABELS } from "@/lib/auth";
+import { accountRoleLabel, ALL_ROLE_CODES, requireRole } from "@/lib/auth";
 import { getAttendanceDateString, getWibIsoString } from "@/lib/time";
 
 export async function GET(req: NextRequest) {
@@ -93,7 +93,7 @@ export async function GET(req: NextRequest) {
       employee_code: auth.user.employee_code,
       full_name: auth.user.full_name,
       role_code: auth.user.role_code,
-      role_label: ROLE_LABELS[auth.user.role_code],
+      role_label: accountRoleLabel(auth.user.role_code, await readPrimaryMobileRoleName(auth.user.id)),
     },
   });
 }

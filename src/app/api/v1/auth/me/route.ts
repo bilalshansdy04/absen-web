@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ensureDb } from "@/lib/db";
-import { getAuthUser, ROLE_LABELS } from "@/lib/auth";
+import { accountRoleLabel, getAuthUser } from "@/lib/auth";
+import { readPrimaryMobileRoleName } from "@/lib/mobile-roles";
 import { getWibIsoString } from "@/lib/time";
 
 export async function GET(req: NextRequest) {
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     user: {
       ...user,
-      role_label: ROLE_LABELS[user.role_code],
+      role_label: accountRoleLabel(user.role_code, await readPrimaryMobileRoleName(user.id)),
     },
     unread_notifications_count: Number(unreadRes.rows[0]?.cnt ?? 0),
     server_time_wib: getWibIsoString(),

@@ -35,5 +35,34 @@ const photos=await (await get("logs",q+"&photos=1&limit=12&page=5")).json();
 assert.equal(photos.pagination.total_rows,53);
 assert.equal(photos.logs.length,5);
 const result=await route("admin/users/[id]/logs").GET(new NextRequest("http://localhost/?"+q,{headers:admin.headers}),{params:Promise.resolve({id:"record-1"})});
-assert.equal((await result.json()).summary.total_days_present,106);
+const fallback=await result.json();
+assert.equal(fallback.summary.total_days_present,106);
+assert.equal(fallback.user.role_label,"Karyawan");
+await db.batch([
+  "UPDATE users SET username='sample101' WHERE id='record-1'",
+  "INSERT INTO mobile_roles(id,name,permissions) VALUES ('supervisor','Supervisor Gudang','[]')",
+  "INSERT INTO employee_mobile_roles(user_id,primary_role_id) VALUES ('record-1','supervisor')",
+], "write");
+const detail=await route("admin/users/[id]/logs").GET(new NextRequest("http://localhost/?"+q,{headers:admin.headers}),{params:Promise.resolve({id:"record-1"})});
+const profile=(await detail.json()).user;
+assert.equal(profile.role_label,"Supervisor Gudang");
+assert.equal(profile.username,"sample101");
+assert.equal(profile.can_reset_password,true);
+assert.equal(Object.hasOwn(profile,"password_hash"),false);
+const reset=(id,auth=admin)=>route("admin/users/[id]/reset-password").POST(
+  new NextRequest("http://localhost/",{method:"POST",headers:auth.headers}),
+  {params:Promise.resolve({id})}
+);
+assert.equal((await reset("web_admin")).status,403);
+assert.equal((await reset("record-1",worker)).status,403);
+const newPassword=await reset("record-1");
+assert.equal(newPassword.status,200);
+assert.equal(newPassword.headers.get("cache-control"),"private, no-store");
+const issued=await newPassword.json();
+const record=(await db.execute("SELECT password_hash,is_first_login FROM users WHERE id='record-1'")).rows[0];
+assert.notEqual(record.password_hash,issued.default_password);
+assert.equal(record.is_first_login,1);
+assert.ok(await require("../src/lib/auth.ts").verifyPassword(issued.default_password,record.password_hash));
+await db.execute("UPDATE users SET is_active=0 WHERE id='record-1'");
+assert.equal((await reset("record-1")).status,404);
 });

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ensureDb } from "@/lib/db";
-import { requireRole, ROLE_LABELS, RoleCode, WEB_ADMIN_ROLES } from "@/lib/auth";
+import { accountRoleLabel, MOBILE_WORKER_ROLES, requireRole, RoleCode, WEB_ADMIN_ROLES } from "@/lib/auth";
 import { getAttendanceDateString } from "@/lib/time";
 
 export async function GET(
@@ -22,7 +22,9 @@ export async function GET(
 
   const db = await ensureDb();
   const userRes = await db.execute({
-    sql: `SELECT id, employee_code, full_name, role_code, is_active, deleted_at, created_at
+    sql: `SELECT id, employee_code, username, full_name, role_code, is_active, is_first_login, deleted_at,
+                 (SELECT r.name FROM employee_mobile_roles a JOIN mobile_roles r ON r.id=a.primary_role_id AND r.archived=0
+                  WHERE a.user_id=users.id) AS mobile_role_name
           FROM users WHERE id = ? LIMIT 1`,
     args: [id],
   });
@@ -93,7 +95,11 @@ export async function GET(
       employee_code: String(u.employee_code),
       full_name: String(u.full_name),
       role_code: roleCode,
-      role_label: ROLE_LABELS[roleCode],
+      username: u.username ? String(u.username) : null,
+      role_label: accountRoleLabel(roleCode, u.mobile_role_name ? String(u.mobile_role_name) : null),
+      is_first_login: Number(u.is_first_login) === 1,
+      can_reset_password: !u.deleted_at && Number(u.is_active) === 1 &&
+        (auth.user.role_code === "sys_custodian" || MOBILE_WORKER_ROLES.includes(roleCode)),
       is_active: Number(u.is_active) === 1,
       is_deleted: Boolean(u.deleted_at),
     },
@@ -103,5 +109,5 @@ export async function GET(
       total_work_minutes: totalMinutes,
     },
     logs,
-  });
+  }, { headers: { "Cache-Control": "private, no-store" } });
 }

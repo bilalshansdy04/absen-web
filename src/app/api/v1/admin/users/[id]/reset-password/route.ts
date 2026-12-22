@@ -20,7 +20,7 @@ export async function POST(
   const db = await ensureDb();
 
   const target = await db.execute({
-    sql: `SELECT id, employee_code, role_code FROM users WHERE id = ? LIMIT 1`,
+    sql: `SELECT id, employee_code, role_code FROM users WHERE id = ? AND is_active=1 AND deleted_at IS NULL LIMIT 1`,
     args: [id],
   });
 
@@ -50,14 +50,18 @@ export async function POST(
   const defaultPassword = randomBytes(18).toString("base64url");
   const passwordHash = await hashPassword(defaultPassword);
 
-  await db.execute({
-    sql: `UPDATE users SET password_hash = ?, is_first_login = 1 WHERE id = ?`,
-    args: [passwordHash, id],
+  const updated = await db.execute({
+    sql: `UPDATE users SET password_hash = ?, is_first_login = 1
+          WHERE id = ? AND role_code = ? AND is_active=1 AND deleted_at IS NULL`,
+    args: [passwordHash, id, targetRole],
   });
+  if (!updated.rowsAffected) {
+    return NextResponse.json({ error: "Status akun berubah. Muat ulang detail." }, { status: 409 });
+  }
 
   return NextResponse.json({
     ok: true,
     default_password: defaultPassword,
     message: `Kata sandi ${employeeCode} direset.`,
-  });
+  }, { headers: { "Cache-Control": "private, no-store" } });
 }
