@@ -41,9 +41,17 @@ function textToSvgPath(
   return `<path d="${pathData}" fill="${fill}" />`;
 }
 
-function truncate(text: string, maxLen: number): string {
-  if (text.length <= maxLen) return text;
-  return text.slice(0, maxLen - 1) + "...";
+function wrapText(text: string, maxWidth: number, font: opentype.Font, fontSize: number): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (font.getAdvanceWidth(candidate, fontSize) <= maxWidth || !current) current = candidate;
+    else { lines.push(current); current = word; }
+  }
+  if (current) lines.push(current);
+  return lines.length ? lines : ["Alamat tidak tersedia"];
 }
 
 export interface WatermarkParams {
@@ -65,23 +73,20 @@ export async function burnAttendanceWatermark(
   const width = metadata.width || 1080;
   const height = metadata.height || 1440;
 
-  const boxHeight = Math.max(128, Math.round(height * 0.11));
+  const boxHeight = Math.max(170, Math.round(height * 0.15));
   const margin = Math.max(20, Math.round(width * 0.025));
   const boxWidth = width - margin * 2;
   const boxY = height - boxHeight - margin;
   const fontSizeTitle = Math.max(20, Math.round(width * 0.024));
   const fontSizeSub = Math.max(16, Math.round(width * 0.019));
 
-  const line1 = `[${params.action}] ${truncate(params.fullName, 28)} (${params.employeeCode})`;
-  const line2 = params.displayTimeWib;
   const coordStr = `(${params.lat.toFixed(5)}, ${params.lng.toFixed(5)})`;
-  const cleanAddr = truncate(params.address || "Alamat tidak tersedia", 48);
-  const line3 = `${cleanAddr} ${coordStr}`;
-
   const accentColor = params.action === "CHECK-IN" ? "#22c55e" : "#f97316";
-
   const { regular, bold } = getFonts();
   const textX = margin + 24;
+  const textWidth = boxWidth - 48;
+  const addressLines = wrapText(params.address || "Alamat tidak tersedia", textWidth, regular, fontSizeSub);
+  const line1 = `[${params.action}] ${params.fullName} (${params.employeeCode})`;
 
   const path1 = textToSvgPath(
     bold,
@@ -93,20 +98,16 @@ export async function burnAttendanceWatermark(
   );
   const path2 = textToSvgPath(
     regular,
-    line2,
+    params.displayTimeWib,
     textX,
-    boxY + Math.round(boxHeight * 0.59),
+    boxY + Math.round(boxHeight * 0.45),
     fontSizeSub,
     "#e2e8f0"
   );
-  const path3 = textToSvgPath(
-    regular,
-    line3,
-    textX,
-    boxY + Math.round(boxHeight * 0.85),
-    fontSizeSub,
-    "#cbd5e1"
-  );
+  const addressSvg = addressLines.slice(0, 3).map((line, index) => textToSvgPath(
+    regular, line, textX, boxY + Math.round(boxHeight * (0.72 + index * 0.14)), fontSizeSub, "#cbd5e1"
+  )).join("");
+  const path3 = textToSvgPath(regular, coordStr, textX, boxY + Math.round(boxHeight * 0.58), fontSizeSub, "#cbd5e1");
 
   const svg = `
     <svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
@@ -115,6 +116,7 @@ export async function burnAttendanceWatermark(
       ${path1}
       ${path2}
       ${path3}
+      ${addressSvg}
     </svg>
   `;
 

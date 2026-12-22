@@ -42,7 +42,8 @@ export async function POST(req:NextRequest){
   if(!(photo instanceof File)||!photo.size||photo.size>4194304)return failure("Foto wajib diisi, maksimal 4 MB.");
   const lat=Number(String(body.get("lat")??"").trim()||NaN);
   const lng=Number(String(body.get("lng")??"").trim()||NaN);
-  const address=String(body.get("address")||"").slice(0,500);
+  const address=String(body.get("address")||"").trim();
+  if (address.length > 2000) return failure("Alamat terlalu panjang (maksimal 2.000 karakter).");
   const error=await locationError(lat, lng, auth.user.id);
   if(error)return failure(error);
   const age=+now - +captured;
