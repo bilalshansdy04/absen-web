@@ -558,3 +558,27 @@ button.person-name:hover {color:var(--brand-primary);text-decoration:underline}
   .attendance-list :is([data-label="Aksi"],[data-label="Detail"]) {order:3}
   .records .attendance-list :is(td[data-label="Detail"],td[data-label="Aksi"])::before {content:none}
 }
+
+/* Keep the log scannable. Addresses are available in Detail. */
+.records .compact-log :is(th,td) {padding:8px 10px;vertical-align:middle}
+.compact-log .record-badge {margin-top:2px;padding:2px 7px}
+.compact-log .log-time,.compact-log .log-actions {display:flex;align-items:center;gap:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.compact-log .log-actions {justify-content:flex-end}
+.records .compact-log button {display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:34px;min-height:34px;color:var(--brand-primary);border-radius:9px;cursor:pointer}
+.compact-log .log-actions button:first-child {background:var(--faint);padding:0 10px;font-size:13px;font-weight:600}
+.compact-log .log-actions button[title] {color:#be3048}
+.compact-log button:hover {box-shadow:inset 0 0 0 1px currentColor}
+@media (pointer:coarse) {
+  .records .compact-log button {min-height:44px;min-width:44px}
+}
+@container (width < 760px) {
+  .compact-log,.compact-log tbody {display:block}
+  .compact-log thead {display:none}
+  .compact-log tbody tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:12px;border-bottom:1px solid var(--ui-line)}
+  .records .compact-log tbody :is(th,td) {display:block;padding:0;min-width:0}
+  .compact-log td[colspan],.compact-log [data-label=Aksi] {grid-column:1/-1}
+  .compact-log [data-label=Karyawan] {grid-column:1;grid-row:1}
+  .records .compact-log td[data-label]::before {content:none}
+  .records .compact-log td:is([data-label=Masuk],[data-label=Pulang])::before {content:attr(data-label);display:block;color:#52637b;font-size:12px}
+  .records .compact-log .log-time {flex-wrap:wrap;font-size:13px}
+}
