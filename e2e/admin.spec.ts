@@ -33,18 +33,21 @@ test.describe.serial("Web Admin E2E Flow", () => {
     page,
   }) => {
     await page.goto("/login");
-    await page.getByPlaceholder("Contoh: CUST-001").fill("CUST-001");
+    await page.getByLabel("Username atau ID Karyawan").fill("CUST-001");
     await page.getByPlaceholder("Masukkan kata sandi").fill("jatim123");
     await page.getByRole("button", { name: "Masuk ke Dashboard" }).click();
 
     await expect(page).toHaveURL(/\/change-password/);
+    await page.getByRole("button", { name: "Simpan dan lanjutkan" }).click();
+    await expect(page.locator("#password")).toBeFocused();
+    await expect(page.locator("#repeat-info")).toContainText("Masukkan kata sandi yang sama");
     await page
-      .getByPlaceholder("Minimal 8 karakter (huruf & angka)")
+      .getByLabel("Kata sandi baru", { exact:true })
       .fill("Custodian123");
     await page
-      .getByPlaceholder("Ketik ulang kata sandi baru")
+      .getByLabel("Ulangi kata sandi baru", { exact:true })
       .fill("Custodian123");
-    await page.getByRole("button", { name: "Simpan Kata Sandi Baru" }).click();
+    await page.getByRole("button", { name: "Simpan dan lanjutkan" }).click();
 
     await expect(page).toHaveURL(/\/dashboard/);
     await expect(page.getByText("Kalender Presensi Bulanan")).toBeVisible();
@@ -56,7 +59,7 @@ test.describe.serial("Web Admin E2E Flow", () => {
     page,
   }) => {
     await page.goto("/login");
-    await page.getByPlaceholder("Contoh: CUST-001").fill("CUST-001");
+    await page.getByLabel("Username atau ID Karyawan").fill("CUST-001");
     await page.getByPlaceholder("Masukkan kata sandi").fill("Custodian123");
     await page.getByRole("button", { name: "Masuk ke Dashboard" }).click();
     await expect(page).toHaveURL(/\/dashboard/);
@@ -93,7 +96,7 @@ test.describe.serial("Web Admin E2E Flow", () => {
     page,
   }) => {
     await page.goto("/login");
-    await page.getByPlaceholder("Contoh: CUST-001").fill("CUST-001");
+    await page.getByLabel("Username atau ID Karyawan").fill("CUST-001");
     await page.getByPlaceholder("Masukkan kata sandi").fill("Custodian123");
     await page.getByRole("button", { name: "Masuk ke Dashboard" }).click();
     await expect(page).toHaveURL(/\/dashboard/);
@@ -123,7 +126,7 @@ test.describe.serial("Web Admin E2E Flow", () => {
     page,
   }) => {
     await page.goto("/login");
-    await page.getByPlaceholder("Contoh: CUST-001").fill("CUST-001");
+    await page.getByLabel("Username atau ID Karyawan").fill("CUST-001");
     await page.getByPlaceholder("Masukkan kata sandi").fill("Custodian123");
     await page.getByRole("button", { name: "Masuk ke Dashboard" }).click();
     await expect(page).toHaveURL(/\/dashboard/);
@@ -147,18 +150,18 @@ test.describe.serial("Web Admin E2E Flow", () => {
     page,
   }) => {
     await page.goto("/login");
-    await page.getByPlaceholder("Contoh: CUST-001").fill("WEB-002");
+    await page.getByLabel("Username atau ID Karyawan").fill("WEB-002");
     await page.getByPlaceholder("Masukkan kata sandi").fill("jatim123");
     await page.getByRole("button", { name: "Masuk ke Dashboard" }).click();
 
     await expect(page).toHaveURL(/\/change-password/);
     await page
-      .getByPlaceholder("Minimal 8 karakter (huruf & angka)")
+      .getByLabel("Kata sandi baru", { exact:true })
       .fill("AdminWeb123");
     await page
-      .getByPlaceholder("Ketik ulang kata sandi baru")
+      .getByLabel("Ulangi kata sandi baru", { exact:true })
       .fill("AdminWeb123");
-    await page.getByRole("button", { name: "Simpan Kata Sandi Baru" }).click();
+    await page.getByRole("button", { name: "Simpan dan lanjutkan" }).click();
 
     await expect(page).toHaveURL(/\/dashboard/);
     await expect(

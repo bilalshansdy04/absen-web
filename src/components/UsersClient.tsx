@@ -7,7 +7,7 @@ import { ImportEmployees } from "./ImportEmployees";
 import { UserHistoryClient } from "./UserHistoryClient";
 import { AccountLoginInfo } from "./AccountLoginInfo";
 import { LayoutGrid, List } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ProgressLink";
 import { useEffect, useState, useCallback, useRef } from "react";
 import {
   UserPlus,
@@ -764,7 +764,7 @@ export function UsersClient({
                 <div className="rounded-xl bg-slate-50 p-4 text-sm">
                   <p className="text-slate-600">Role akses utama saat ini</p>
                   <p className="font-semibold">{editingUser.primary_role ?? "Akses bawaan"}</p>
-                  <Link href="/roles#penetapan" className="inline-block mt-2 underline underline-offset-4">Ubah di Role &amp; Akses</Link>
+                  <Link href="/roles#penetapan" pendingLabel="Membuka…" className="inline-block mt-2 underline underline-offset-4">Ubah di Role &amp; Akses</Link>
                   <p className="mt-1 text-xs text-slate-600">Simpan perubahan akun sebelum pindah halaman.</p>
                 </div>
               )}

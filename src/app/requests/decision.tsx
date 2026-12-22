@@ -1,4 +1,5 @@
 "use client";
+import { ask } from "@/components/Feedback";
 import {Pending, notify} from "@/components/Feedback";
 import {useState,useTransition} from "react";
 import {useRouter} from "next/navigation";
@@ -12,7 +13,7 @@ export function Decision({id}:{id:string}){
  const router=useRouter();
  async function decide(accept:boolean){
    if(!accept&&!note.trim()){setError("Isi alasan penolakan.");return;}
-   if(!confirm(accept?"Setujui pengajuan ini? Koreksi yang disetujui langsung memperbarui log.":"Tolak pengajuan ini?"))return;
+   if(!await ask(accept?"Setujui pengajuan?":"Tolak pengajuan?",accept?"Jika ini pengajuan koreksi, log kehadiran akan langsung diperbarui.":"Alasan penolakan · "+note,accept?"Setujui":"Tolak",!accept))return;
    setAction(accept); setError("");
    try{
      const response=await fetch("/api/v1/admin/requests",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,accept,note})});

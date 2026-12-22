@@ -1,9 +1,10 @@
 "use client";
+import { ask } from "@/components/Feedback";
 
-import Link from "next/link";
+import Link from "@/components/ProgressLink";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { ActionButton, EmptyState, WorkerSelect } from "@/components/Feedback";
+import { Pending, ActionButton, EmptyState, WorkerSelect } from "@/components/Feedback";
 import { personalPermissions, mobilePermissions, permissionLabels, type MobilePermission, teamScopeLabels, type TeamScope } from "@/lib/mobile-role-options";
 
 type Policy = {radius:number|null;hours:number|null};
@@ -49,7 +50,7 @@ export function Roles({roles,workers,audit}:{roles:Role[];workers:Worker[];audit
 
   async function save(body:Record<string,unknown>) {
     if (busy) return false;
-    setAction(String(body.action));
+    setAction(body.action==="archive"?"archive:"+body.id:String(body.action));
     setMessage("");
     setError("");
     try {
@@ -83,6 +84,7 @@ export function Roles({roles,workers,audit}:{roles:Role[];workers:Worker[];audit
   }
 
   return <section className="records workflow space-y-5">
+    {refreshing && <span className="ui-progress" role="progressbar" aria-label="Memperbarui data"/>}
     <header className="space-y-2">
       <Link href="/users" className="inline-flex py-2 font-medium text-[var(--brand-primary)]">← Kembali ke Manajemen Akun</Link>
       <h1>Role &amp; Akses</h1>
@@ -186,7 +188,7 @@ export function Roles({roles,workers,audit}:{roles:Role[];workers:Worker[];audit
             </ul>
             <ActionButton type="button" className="ui-button" pending={action==="bulkAssign"} label="Menyimpan…"
               onClick={async()=>{
-                if (!confirm("Terapkan role yang dipilih ke "+selectedIds.length+" karyawan?")) return;
+                if (!await ask("Terapkan role?", "Akses "+selectedIds.length+" karyawan akan diperbarui.", "Terapkan")) return;
                 if (await save({action:"bulkAssign",ids:selectedIds,primary,additional:primary?additional:[]})) setSelectedIds([]);
               }}>Terapkan ke pilihan</ActionButton>
           </div>}
@@ -267,9 +269,9 @@ export function Roles({roles,workers,audit}:{roles:Role[];workers:Worker[];audit
         </p></div>
         <button className="ui-button" type="button" disabled={busy} onClick={()=>edit(role)}>Edit</button>
         <button className="ui-button" type="button" disabled={busy} onClick={()=>edit(role,true)}>Duplikat</button>
-        <button className="ui-button" type="button" disabled={busy} onClick={()=>{
-          if(confirm("Arsipkan "+role.name+"?")) void save({action:"archive",id:role.id});
-        }}>Arsipkan</button>
+        <button className="ui-button" type="button" disabled={busy} onClick={async()=>{
+          if(await ask("Arsipkan role?",role.name+" tidak akan tersedia untuk penetapan baru.","Arsipkan",true)) void save({action:"archive",id:role.id});
+        }}>{action==="archive:"+role.id?<Pending>Mengarsipkan…</Pending>:"Arsipkan"}</button>
       </article>)}
     </section>
     <section className="work-card space-y-3">

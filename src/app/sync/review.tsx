@@ -1,4 +1,5 @@
 "use client";
+import { ask } from "@/components/Feedback";
 import {Pending, notify} from "@/components/Feedback";
 import {useState,useTransition} from "react";
 import {useRouter} from "next/navigation";
@@ -9,7 +10,7 @@ export function Review({id}:{id:string}){
  const busy=action!==null||refreshing;
  const [message,setMessage]=useState("");
  async function decide(accept:boolean){
-  if(!confirm(accept?"Catat presensi ini?":"Tolak presensi ini?"))return;
+  if(!await ask(accept?"Catat presensi?":"Tolak presensi?",accept?"Presensi offline ini akan masuk ke log kehadiran.":"Presensi ini tidak akan masuk ke log kehadiran.",accept?"Catat":"Tolak",!accept))return;
   setAction(accept); setMessage("");
   try{
    const res=await fetch("/api/v1/admin/sync",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,accept})});

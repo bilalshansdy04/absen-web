@@ -1,8 +1,9 @@
 "use client";
+import { ask } from "@/components/Feedback";
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ActionButton, EmptyState, WorkerSelect } from "@/components/Feedback";
+import { Pending, ActionButton, EmptyState, WorkerSelect } from "@/components/Feedback";
 
 const labels = {branch:"Cabang", division:"Divisi", team:"Tim", position:"Jabatan"} as const;
 export type UnitKind = keyof typeof labels;
@@ -32,7 +33,7 @@ export function Organization({units, workers}: {units:Unit[];workers:Worker[]}) 
   }
   async function save(data:Record<string,unknown>) {
     if (blocked) return false;
-    setBusy(String(data.action));
+    setBusy(data.action==="remove"?"remove:"+data.id:String(data.action));
     setError("");
     setNotice("");
     try {
@@ -56,6 +57,7 @@ export function Organization({units, workers}: {units:Unit[];workers:Worker[]}) 
   }
 
   return <section className="records workflow space-y-5">
+    {refreshing && <span className="ui-progress" role="progressbar" aria-label="Memperbarui data"/>}
     <header><h1>Organisasi</h1><p>Kelola cabang, divisi, tim, dan jabatan karyawan.</p></header>
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert" className="text-red-700">{error}</p>}
@@ -116,9 +118,9 @@ export function Organization({units, workers}: {units:Unit[];workers:Worker[]}) 
         <div className="flex items-center flex-wrap gap-2 border-t border-slate-200 py-2" key={unit.id}>
           <div className="mr-auto"><span className="work-tag">{labels[unit.kind]}</span><p className="mt-1 font-medium">{path(unit)}</p></div>
           <button type="button" disabled={blocked} className="ui-button" onClick={()=>{setEditing(unit);setName(unit.name);document.getElementById("organization-name")?.focus();}}>Ubah nama</button>
-          <button type="button" disabled={blocked} className="ui-button text-red-700" onClick={()=>{
-            if (window.confirm("Hapus "+unit.name+"?")) void save({action:"remove",id:unit.id});
-          }}>Hapus</button>
+          <button type="button" disabled={blocked} className="ui-button text-red-700" onClick={async()=>{
+            if (await ask("Hapus dari organisasi?",unit.name+" akan dihapus dari struktur organisasi.","Hapus",true)) void save({action:"remove",id:unit.id});
+          }}>{busy==="remove:"+unit.id?<Pending>Menghapus…</Pending>:"Hapus"}</button>
         </div>
       )}
     </section>

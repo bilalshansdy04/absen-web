@@ -60,7 +60,35 @@ export function Toast() {
   </div>;
 }
 
-export function Confirm({ title, children, onClose, onConfirm, action }: {
+
+type Question = {title:string; description:ReactNode; action:string; danger:boolean; resolve:(answer:boolean)=>void};
+
+export function ask(title:string, description:ReactNode, action:string, danger=false) {
+  return new Promise<boolean>(resolve => {
+    window.dispatchEvent(new CustomEvent<Question>("admin-question", {
+      detail:{title,description,action,danger,resolve}
+    }));
+  });
+}
+
+export function ConfirmationHost() {
+  const [question,setQuestion] = useState<Question|null>(null);
+  useEffect(()=>{
+    const open = (event:Event) => setQuestion((event as CustomEvent<Question>).detail);
+    window.addEventListener("admin-question",open);
+    return ()=>window.removeEventListener("admin-question",open);
+  },[]);
+  if (!question) return null;
+  function finish(answer:boolean) {
+    setQuestion(null);
+    question?.resolve(answer);
+  }
+  return <Confirm title={question.title} action={question.action} danger={question.danger}
+    onClose={()=>finish(false)} onConfirm={()=>finish(true)}>{question.description}</Confirm>;
+}
+
+export function Confirm({ title, children, onClose, onConfirm, action, danger=false }: {
+  danger?:boolean;
   title: string; children: ReactNode; action: string; onClose: () => void; onConfirm: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -69,13 +97,16 @@ export function Confirm({ title, children, onClose, onConfirm, action }: {
     el.showModal();
     return () => el.close();
   }, []);
-  return <dialog ref={dialog} aria-label={title} onCancel={onClose}
-    className="ui-arrive m-auto w-[min(90vw,26rem)] rounded-2xl p-6 shadow-xl backdrop:bg-slate-950/45">
-    <h2 className="text-lg font-semibold">{title}</h2>
-    <div className="my-4 text-sm text-slate-600">{children}</div>
-    <div className="flex justify-end gap-2">
+  return <dialog ref={dialog} aria-label={title} aria-describedby="question-detail" onCancel={onClose}
+    className="ui-arrive m-auto w-[min(92vw,27rem)] rounded-3xl bg-white p-6 text-slate-950 shadow-2xl backdrop:bg-slate-950/45 backdrop:backdrop-blur-sm">
+    <div className={"mb-5 grid size-12 place-items-center rounded-2xl "+(danger?"bg-rose-50 text-rose-700":"bg-[var(--ui-focus)] text-[var(--brand-primary)]")}>
+      {danger?<AlertCircle aria-hidden/>:<CircleHelp aria-hidden/>}
+    </div>
+    <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+    <div id="question-detail" className="mt-2 mb-6 text-sm leading-relaxed wrap-anywhere text-slate-600">{children}</div>
+    <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
       <button type="button" className="ui-button" onClick={onClose}>Batal</button>
-      <button type="button" className="ui-button ui-primary" onClick={onConfirm}>{action}</button>
+      <button type="button" className={"ui-button "+(danger?"!bg-rose-700 !text-white":"ui-primary")} onClick={onConfirm}>{action}</button>
     </div>
   </dialog>;
 }

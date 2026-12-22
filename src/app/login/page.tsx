@@ -71,13 +71,15 @@ export default function LoginPage() {
         <p className="mb-3 text-xs font-bold uppercase tracking-[.18em] text-[var(--brand-primary)]">Portal admin</p>
         <h2 className="text-3xl font-semibold tracking-tight">Selamat datang</h2>
         <p className="mt-2 mb-8 text-sm text-slate-600">Gunakan akun admin atau pemantau yang memiliki akses web.</p>
-        <label htmlFor="employee" className="text-sm font-semibold">Username atau ID Karyawan</label>
+        <div><label htmlFor="employee" className="text-sm font-semibold">Username atau ID Karyawan</label>
         <div className="orbit-field"><User/><input id="employee" name="employee_code" required autoComplete="username" spellCheck={false} placeholder="Contoh: bilal332"
           value={employeeCode} onChange={e=>setEmployeeCode(e.target.value)} className="ui-input uppercase" /></div>
-        <label htmlFor="password" className="text-sm font-semibold">Kata Sandi</label>
+        </div>
+        <div><label htmlFor="password" className="text-sm font-semibold">Kata Sandi</label>
         <div className="orbit-field"><Lock/><input id="password" type={show?"text":"password"} name="password" required autoComplete="current-password"
           placeholder="Masukkan kata sandi" value={password} onChange={e=>setPassword(e.target.value)} className="ui-input"/>
           <button type="button" aria-label={show?"Sembunyikan sandi":"Tampilkan sandi"} onClick={()=>setShow(!show)}>{show?<EyeOff size={18}/>:<Eye size={18}/>}</button>
+        </div>
         </div>
         {error && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
         <button disabled={loading || enter} type="submit" className="ui-button ui-primary flex min-h-13 w-full items-center justify-center gap-3">

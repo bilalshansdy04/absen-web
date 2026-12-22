@@ -582,3 +582,5 @@ button.person-name:hover {color:var(--brand-primary);text-decoration:underline}
   .records .compact-log td:is([data-label=Masuk],[data-label=Pulang])::before {content:attr(data-label);display:block;color:#52637b;font-size:12px}
   .records .compact-log .log-time {flex-wrap:wrap;font-size:13px}
 }
+
+:is(input,select,textarea)[aria-invalid="true"] {border-color:#be123c;outline:2px solid #fecdd3;outline-offset:2px}

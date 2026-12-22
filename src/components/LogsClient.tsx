@@ -4,7 +4,7 @@ import { Skeleton, Problem, useRemote, Photo } from "./Feedback";
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Range, Timeline, printReport, Pager } from "./RecordTools";
-import Link from "next/link";
+import Link from "@/components/ProgressLink";
 import * as XLSX from "xlsx";
 import {
   Download,

@@ -322,7 +322,7 @@ export function NameRequestsClient() {
                 disabled={processing}
                 className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
-                {processing ? "Memproses..." : "Tolak Pengajuan"}
+                {processing ? <Pending>Menolak…</Pending> : "Tolak Pengajuan"}
               </button>
             </div>
           </form>

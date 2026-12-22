@@ -1,8 +1,9 @@
 "use client";
+import { ask } from "@/components/Feedback";
 import { Avatar, Pager } from "@/components/RecordTools";
 import { Pending, Problem, notify } from "@/components/Feedback";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 type Person = { id: string; name: string; code: string; coordinator: string; lead: boolean };
@@ -15,6 +16,8 @@ export function Roster({ people }: { people: Person[] }) {
   const [page,setPage] = useState(1);
   const [picked,setPicked] = useState<string[]>([]);
   const [target,setTarget] = useState("*");
+  const [refreshing,refresh]=useTransition();
+  const [savingId,setSavingId]=useState("");
   const [progress,setProgress] = useState("");
   const [error,setError] = useState("");
   const leads=people.filter(p=>p.lead);
@@ -30,8 +33,24 @@ export function Roster({ people }: { people: Person[] }) {
     const changes=list.filter(m=>m.coordinator!==coordinator);
     if(!changes.length || progress || coordinator==="*") return;
     const label=leads.find(l=>l.id===coordinator)?.name ?? "Tanpa koordinator";
-    if(!confirm("Ubah koordinator "+changes.length+" anggota menjadi "+label+"?")) return;
+    const members = changes.length === 1 ? changes[0].name : changes.length+" anggota";
+    if(!await ask(coordinator?"Tetapkan koordinator?":"Lepas koordinator?",
+      <div className="space-y-4">
+        <p>{coordinator?"Periksa penugasan sebelum menyimpan.":"Anggota berikut tidak lagi memiliki koordinator."}</p>
+        <dl className="divide-y divide-slate-200 rounded-2xl bg-slate-50 px-4">
+          <div className="py-3"><dt className="text-xs">Anggota</dt>
+            <dd className="font-semibold text-slate-900">{members}</dd>
+          </div>
+          <div className="py-3"><dt className="text-xs">Koordinator setelah disimpan</dt>
+            <dd className="mt-2 flex items-center gap-3 font-semibold text-slate-900">
+              {coordinator && <Avatar name={label}/>}{label}
+            </dd>
+          </div>
+        </dl>
+      </div>,
+      coordinator?"Tetapkan":"Lepas",!coordinator)) return;
     setError("");
+    setSavingId(picked.length?"":changes[0].id);
     const failed:Person[]=[];
     try {
       for(const [i,person] of changes.entries()){
@@ -45,7 +64,7 @@ export function Roster({ people }: { people: Person[] }) {
       if(failed.length) setError("Belum terkonfirmasi untuk "+failed.map(m=>m.name+" ("+m.code+")").join(", ")+". Periksa penugasan lalu coba lagi.");
       if(changes.length>failed.length) notify((changes.length-failed.length)+" penugasan tersimpan.");
       setPicked(failed.map(m=>m.id));
-      router.refresh();
+      refresh(()=>router.refresh());
     } finally { setProgress(""); }
   }
   return <div className="records space-y-5">
@@ -56,7 +75,8 @@ export function Roster({ people }: { people: Person[] }) {
       <div>Tanpa koordinator<strong>{members.filter(m=>!m.coordinator).length}</strong></div>
     </div>
     {!leads.length && <p>Belum ada koordinator aktif. Di Manajemen Akun, pilih Edit pada akun yang dituju, lalu ubah Jenis akun menjadi Koordinator Tim. Role akses saja tidak menambahkan koordinator.</p>}
-    <fieldset disabled={!!progress} className="min-w-0 space-y-4">
+    {refreshing && <Pending>Memperbarui tim…</Pending>}
+    <fieldset disabled={!!progress || refreshing} className="min-w-0 space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <input type="search" className={field} placeholder="Cari nama atau ID anggota" aria-label="Cari anggota"
           value={query} onChange={e=>{reset();setPage(1);setQuery(e.target.value);}}/>
@@ -78,7 +98,7 @@ export function Roster({ people }: { people: Person[] }) {
             {leads.map(l=><option key={l.id} value={l.id}>{l.name} · {l.code}</option>)}
           </select>
           <button className="ui-button ui-primary" disabled={target==="*" || !selected.some(m=>m.coordinator!==target)}
-            onClick={()=>apply(selected,target)}>{progress?<Pending>{progress}</Pending>:"Terapkan"}</button>
+            onClick={()=>apply(selected,target)}>{progress&&!savingId?<Pending>{progress}</Pending>:"Terapkan"}</button>
         </div>
         <ul className="divide-y divide-slate-100">
           {rows.map(m=><li key={m.id} className="team-row">
@@ -92,7 +112,7 @@ export function Roster({ people }: { people: Person[] }) {
                 {m.coordinator&&!leads.some(l=>l.id===m.coordinator)&&<option disabled value={m.coordinator}>Koordinator tidak aktif</option>}
                 {leads.map(l=><option key={l.id} value={l.id}>{l.name} · {l.code}</option>)}
               </select>
-              <button className="ui-button" disabled={!!selected.length}>Simpan</button>
+              <button className="ui-button" disabled={!!selected.length}>{savingId===m.id && progress?<Pending>Menyimpan…</Pending>:"Simpan"}</button>
             </form>
           </li>)}
           {!rows.length && <li className="p-6 text-center text-sm">Tidak ada anggota yang cocok.</li>}

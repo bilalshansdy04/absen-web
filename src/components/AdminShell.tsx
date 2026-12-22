@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useTransition, useState, useRef, useEffect } from "react";
 import { canLeave } from "./SettingsGuard";
 import { Pending } from "./Feedback";
-import Link, { useLinkStatus } from "next/link";
+import Link from "./ProgressLink";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -83,6 +83,7 @@ export function AdminShell({
   const pathname = usePathname();
   const branding = useBranding();
   const router = useRouter();
+  const [opening,openPage] = useTransition();
   const [leaving, setLeaving] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
 
@@ -109,7 +110,7 @@ export function AdminShell({
   ].filter(item => featureVisible(item.href, user));
 
   async function handleLogout() {
-    if (leaving || !canLeave()) return;
+    if (leaving || !await canLeave()) return;
     setLeaving(true);
     setLogoutError(false);
     try {
@@ -146,7 +147,7 @@ export function AdminShell({
           return <Link key={path} href={path} title={item.label} aria-label={item.label}
             aria-current={active===item?"page":undefined} onNavigate={()=>drawer.current?.close()}>
             <item.icon size={18}/><span className="truncate">{item.label}</span>
-            {!!count && <b>{count}</b>}<LinkProgress/>
+            {!!count && <b>{count}</b>}
           </Link>;
         })}
       </section>)}
@@ -157,6 +158,7 @@ export function AdminShell({
     {logoutError && <p role="alert" className="p-3 text-sm text-red-200">Gagal keluar. Coba lagi.</p>}
   </>;
   return <div className="orbit-frame">
+    {opening && <span className="ui-progress" role="progressbar" aria-label="Memuat halaman"/>}
     <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-white">Lewati navigasi</a>
     <aside className={"orbit-nav hidden lg:flex"+(small?" compact":"")}>{nav}</aside>
     <dialog ref={drawer} className="orbit-drawer">
@@ -184,7 +186,7 @@ export function AdminShell({
           <div className="absolute right-0 top-full mt-3 w-60 rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-xl">
             <strong className="break-words">{user.full_name}</strong>
             <p className="mb-3 text-xs text-slate-500">{user.employee_code} · {user.role_label}</p>
-            <Link className="block border-y border-slate-100 py-3" href={monitor?"/change-password":"/settings"}>{monitor?"Ganti kata sandi":"Pengaturan"}<LinkProgress/></Link>
+            <Link className="block border-y border-slate-100 py-3" href={monitor?"/change-password":"/settings"}>{monitor?"Ganti kata sandi":"Pengaturan"}</Link>
             <button className="pt-3 text-red-700" onClick={handleLogout} disabled={leaving}>{leaving?"Keluar…":"Keluar"}</button>
             {logoutError && <p role="alert">Gagal keluar. Coba lagi.</p>}
           </div>
@@ -195,7 +197,7 @@ export function AdminShell({
     <dialog ref={finder} aria-label="Pencarian menu" className="orbit-finder">
       <div className="flex items-center gap-3 border-b border-slate-200 p-4"><Search size={18}/>
         <input aria-label="Cari halaman" placeholder="Cari halaman admin…" className="min-w-0 flex-1 p-1" value={query} onChange={e=>setQuery(e.target.value)}
-          onKeyDown={e=>{if(e.key==="Enter" && matches.length && canLeave()){finder.current?.close();router.push(matches[0].href);}}}/>
+          onKeyDown={async e=>{if(e.key==="Enter" && matches.length && await canLeave()){finder.current?.close();openPage(()=>router.push(matches[0].href));}}}/>
         <button aria-label="Tutup pencarian" onClick={()=>finder.current?.close()}><X size={18}/></button>
       </div>
       <div className="max-h-[55dvh] overflow-y-auto p-2">
@@ -204,9 +206,4 @@ export function AdminShell({
       </div>
     </dialog>
   </div>;
-}
-
-function LinkProgress() {
-  const { pending } = useLinkStatus();
-  return pending ? <span className="ui-progress" role="progressbar" aria-label="Memuat halaman" /> : null;
 }

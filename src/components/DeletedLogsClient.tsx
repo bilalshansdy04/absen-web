@@ -3,7 +3,7 @@ import { Skeleton, Problem, useRemote, Photo } from "./Feedback";
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Pager, Avatar } from "./RecordTools";
-import Link from "next/link";
+import Link from "@/components/ProgressLink";
 import { Search, Image as ImageIcon, X, Trash2 } from "lucide-react";
 
 interface DeletedLog {

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { SettingsClient } from "./SettingsClient";
 import { FeatureSettings } from "./FeatureSettings";
 import type { Policy } from "@/lib/features";
-import { canLeave } from "./SettingsGuard";
+import { canLeave, needsGuard } from "./SettingsGuard";
 import { Preview, PalettePicker, LogoDrop } from "./AppearanceTools";
 import { Palette, SlidersHorizontal, MapPin, BellRing, Cloud, Send, Database, ShieldCheck } from "lucide-react";
 import type { Branding } from "@/lib/branding";
@@ -174,12 +174,17 @@ export function ConfigurationClient({owner,initial,version}:{owner:boolean;initi
         e.returnValue = true;
       }
     }
-    function navigate(e:MouseEvent) {
+    let allowed:Element|null=null;
+    async function navigate(e:MouseEvent) {
       if(e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || !(e.target instanceof Element)) return;
       const link = e.target.closest("a[href]");
-      if(link && !link.getAttribute("href")?.startsWith("#") && !canLeave()) {
+      if(link && !link.getAttribute("href")?.startsWith("#") && link!==allowed && needsGuard() && link instanceof HTMLAnchorElement) {
         e.preventDefault();
         e.stopPropagation();
+        if(await canLeave() && link.isConnected){
+          allowed=link;
+          try { link.click(); } finally { allowed=null; }
+        }
       }
     }
     window.addEventListener("beforeunload",unload);
@@ -192,7 +197,7 @@ export function ConfigurationClient({owner,initial,version}:{owner:boolean;initi
     <nav className="prefs-nav" aria-label="Bagian pengaturan">
       {sections.filter(item=>owner || !item[3]).map(([key,label,Icon])=>
         <button key={key} type="button" aria-current={tab===key?"page":undefined}
-          onClick={()=>{if(key!==tab && canLeave()) setTab(key);}}><Icon size={16}/>{label}</button>)}
+          onClick={async()=>{if(key!==tab && await canLeave()) setTab(key);}}><Icon size={16}/>{label}</button>)}
     </nav>
     <div className="ui-arrive" key={tab}>
       {owner && tab==="brand" && <Appearance/>}

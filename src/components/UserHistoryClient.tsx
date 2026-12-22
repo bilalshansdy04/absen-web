@@ -1,10 +1,11 @@
 "use client";
+import { ask } from "@/components/Feedback";
 import { Skeleton, Problem, useRemote, Photo } from "./Feedback";
 import { AccountLoginInfo } from "./AccountLoginInfo";
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Range, Timeline, printReport, Avatar } from "./RecordTools";
-import Link from "next/link";
+import Link from "@/components/ProgressLink";
 import * as XLSX from "xlsx";
 import {
   ArrowLeft,
@@ -117,7 +118,7 @@ export function UserHistoryClient({
 
   async function issuePassword() {
     if (!profile?.can_reset_password || issuing ||
-        !window.confirm("Buat kata sandi sementara baru? Kata sandi saat ini akan diganti.")) return;
+        !await ask("Buat sandi sementara?", "Kata sandi saat ini tidak bisa digunakan lagi. Berikan sandi baru kepada pemilik akun.","Buat sandi",true)) return;
 
     setIssuing(true);
     setIssueError("");

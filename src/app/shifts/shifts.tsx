@@ -1,4 +1,5 @@
 "use client";
+import { ask } from "@/components/Feedback";
 import {Avatar} from "@/components/RecordTools";
 import {EmptyState, WorkerSelect, Pending} from "@/components/Feedback";
 import {useState, useTransition} from "react";
@@ -27,10 +28,10 @@ export function Shifts({today,month,workers,dates}:{today:string;month:string;wo
  const visible=dates.filter(d=>!filter||filter===d.user);
  return <div className="records workflow space-y-5">
  <header><h1>Jadwal &amp; Shift</h1><p>Atur jam kerja, lokasi tugas, dan toleransi keterlambatan.</p></header>
- <form className="work-card" onSubmit={e=>{
+ <form className="work-card" onSubmit={async e=>{
    e.preventDefault();
    const values=Object.fromEntries(new FormData(e.currentTarget));
-   if(values.replace&&!confirm("Ganti shift yang sudah ada dalam rentang ini? Perhitungan keterlambatan juga akan berubah."))return;
+   if(values.replace&&!await ask("Ganti shift?", "Jadwal pada rentang ini akan diganti dan keterlambatan akan dihitung ulang.","Ganti shift"))return;
    send({...values,grace:Number(values.grace),weekdays:!!values.weekdays,replace:!!values.replace});
  }}>
  <h2 className="font-semibold mb-4 text-lg">Buat jadwal</h2>
@@ -61,6 +62,6 @@ export function Shifts({today,month,workers,dates}:{today:string;month:string;wo
  {!changing && visible.map(d=><div className="flex flex-wrap items-center gap-4 p-4 text-sm" key={d.user+d.day}>
  <Avatar name={d.label.split(" · ")[0]}/><div className="mr-auto"><strong>{d.label}</strong><p>{d.day} · {d.name} {d.absence&&<span className="record-badge">{d.absence} disetujui</span>}</p></div>
  <div>{d.start} – {d.finish} WIB · Toleransi {d.grace} mnt<p>{d.site}</p></div>
- <button disabled={busy} className="p-3 text-red-700" onClick={()=>{if(confirm("Hapus shift "+d.label+" tanggal "+d.day+"?"))send({remove:true,user:d.user,first:d.day,last:d.day});}}>{action===JSON.stringify([d.user,d.day])?<Pending>Menghapus…</Pending>:"Hapus"}</button></div>)}</div>
+ <button disabled={busy} className="p-3 text-red-700" onClick={async()=>{if(await ask("Hapus shift?",d.label+" pada "+d.day+" akan dihapus dari jadwal.","Hapus",true))send({remove:true,user:d.user,first:d.day,last:d.day});}}>{action===JSON.stringify([d.user,d.day])?<Pending>Menghapus…</Pending>:"Hapus"}</button></div>)}</div>
  </div>;
 }

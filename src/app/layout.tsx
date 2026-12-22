@@ -1,4 +1,5 @@
-import { Toast } from "@/components/Feedback";
+import { FieldFeedback } from "@/components/FieldFeedback";
+import { Toast, ConfirmationHost } from "@/components/Feedback";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -34,7 +35,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
       style={{ "--brand-primary": branding.primary_color, "--brand-background": branding.background_color } as React.CSSProperties}
     >
-      <body className="min-h-full flex flex-col"><BrandingProvider initial={branding}>{children}<Toast /></BrandingProvider></body>
+      <body className="min-h-full flex flex-col"><BrandingProvider initial={branding}>{children}<Toast /><ConfirmationHost /><FieldFeedback /></BrandingProvider></body>
     </html>
   );
 }

@@ -5,7 +5,7 @@ import { featureVisible } from "./AdminShell";
 import { useCallback, useState, useTransition, useEffect } from "react";
 import type { Overview } from "@/lib/dashboard";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import Link from "@/components/ProgressLink";
 import {
   Users,
   RefreshCw, FileCheck2, CloudUpload, TrendingUp,

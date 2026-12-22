@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import Link from "next/link";
+import Link from "@/components/ProgressLink";
 import { AdminShell } from "@/components/AdminShell";
 import { getAuthUser, WEB_ADMIN_ROLES, accountRoleLabel } from "@/lib/auth";
 import { readPrimaryMobileRoleName } from "@/lib/mobile-roles";
