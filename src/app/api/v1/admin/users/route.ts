@@ -55,6 +55,8 @@ export async function GET(req: NextRequest) {
       username: r.username ? String(r.username) : null,
       full_name: String(r.full_name),
       role_code: roleCode,
+      account_type: accountRoleLabel(roleCode),
+      primary_role: MOBILE_WORKER_ROLES.includes(roleCode) ? r.mobile_role_name ?? null : null,
       role_label: accountRoleLabel(roleCode, r.mobile_role_name ? String(r.mobile_role_name) : null),
       is_first_login: Number(r.is_first_login) === 1,
       is_active: Number(r.is_active) === 1,

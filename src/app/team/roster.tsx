@@ -55,7 +55,7 @@ export function Roster({ people }: { people: Person[] }) {
       <div>Koordinator aktif<strong>{leads.length}</strong></div>
       <div>Tanpa koordinator<strong>{members.filter(m=>!m.coordinator).length}</strong></div>
     </div>
-    {!leads.length && <p>Buat akun Admin Operasional di Manajemen Akun untuk mulai membagi tim.</p>}
+    {!leads.length && <p>Belum ada koordinator aktif. Di Manajemen Akun, pilih Edit pada akun yang dituju, lalu ubah Jenis akun menjadi Koordinator Tim. Role akses saja tidak menambahkan koordinator.</p>}
     <fieldset disabled={!!progress} className="min-w-0 space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <input type="search" className={field} placeholder="Cari nama atau ID anggota" aria-label="Cari anggota"

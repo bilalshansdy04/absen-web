@@ -36,6 +36,8 @@ interface UserRow {
   full_name: string;
   role_code: RoleCode;
   role_label: string;
+  account_type: string;
+  primary_role: string | null;
   is_first_login: boolean;
   is_active: boolean;
   deleted_at?: string | null;
@@ -407,16 +409,18 @@ export function UsersClient({
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">
-              Peran (Role)
+              Akses awal
             </label>
             <select
-              aria-label="Role akun baru"
+              aria-label="Akses awal"
               value={creationRole}
               onChange={(e) => setCreationRole(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white"
             >
               <option value="fld_member">Karyawan · akses bawaan</option>
-              {mobileRoles.map(role=><option key={role.id} value={"mobile:"+role.id}>{role.name}</option>)}
+              {mobileRoles.length > 0 && <optgroup label="Karyawan dengan role akses">
+                {mobileRoles.map(role=><option key={role.id} value={"mobile:"+role.id}>{role.name}</option>)}
+              </optgroup>}
               {currentUserRole === "sys_custodian" && (
                 <>
                   <option value="web_admin">Admin</option>
@@ -493,8 +497,8 @@ export function UsersClient({
         </div>
 
         <div className="record-tools">
-          <select className="ui-input max-w-60" aria-label="Filter peran" value={role} onChange={e=>{setRole(e.target.value);setPage(1);}}>
-            <option value="">Semua peran</option>
+          <select className="ui-input max-w-60" aria-label="Filter jenis akun" value={role} onChange={e=>{setRole(e.target.value);setPage(1);}}>
+            <option value="">Semua jenis akun</option>
             <option value="fld_member">Karyawan</option>
             <option value="fld_coord">Koordinator Tim</option>
             <option value="fld_office">Staf Kantor</option>
@@ -525,7 +529,7 @@ export function UsersClient({
                   Nama Lengkap
                 </th>
                 <th scope="col" className="px-4 py-3">
-                  Peran
+                  Jenis akun / Role akses
                 </th>
                 <th scope="col" className="px-4 py-3">
                   Status
@@ -585,10 +589,11 @@ export function UsersClient({
                         )}
                       </td>
                       <td
-                        data-label="Peran"
+                        data-label="Jenis akun / Role akses"
                         className="px-4 py-3 text-slate-700"
                       >
-                        {u.role_label}
+                        {u.account_type}
+                        {u.primary_role && <span className="block text-xs text-slate-600">Role akses · {u.primary_role}</span>}
                       </td>
                       <td data-label="Status" className="px-4 py-3">
                         {showDeletedTab ? (
@@ -730,10 +735,11 @@ export function UsersClient({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Peran (Role)
+                <label htmlFor="edit-account-type" className="block text-xs font-medium text-slate-600 mb-1">
+                  Jenis akun
                 </label>
                 <select
+                  id="edit-account-type"
                   value={editRole}
                   onChange={(e) => setEditRole(e.target.value as RoleCode)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white"
@@ -752,7 +758,16 @@ export function UsersClient({
                     </>
                   )}
                 </select>
+                <p className="mt-2 text-sm text-slate-600">Pilih Koordinator Tim agar akun aktif ini bisa dipilih sebagai koordinator di Kelola Tim.</p>
               </div>
+              {editingUser.role_code.startsWith("fld_") && (
+                <div className="rounded-xl bg-slate-50 p-4 text-sm">
+                  <p className="text-slate-600">Role akses utama saat ini</p>
+                  <p className="font-semibold">{editingUser.primary_role ?? "Akses bawaan"}</p>
+                  <Link href="/roles#penetapan" className="inline-block mt-2 underline underline-offset-4">Ubah di Role &amp; Akses</Link>
+                  <p className="mt-1 text-xs text-slate-600">Simpan perubahan akun sebelum pindah halaman.</p>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">
                   Kata Sandi Baru (Opsional)

@@ -144,7 +144,8 @@ export function Roles({roles,workers,audit}:{roles:Role[];workers:Worker[];audit
         e.preventDefault();
         void save({action:"assign",id:workerId,primary,additional:primary?additional:[]});
       }}>
-        <h2 className="text-lg font-semibold mb-4">Tetapkan role karyawan</h2>
+        <h2 id="penetapan" className="scroll-mt-24 text-lg font-semibold mb-2">Tetapkan role karyawan</h2>
+        <p className="mb-4 text-sm text-slate-600">Role mengatur akses fitur. Untuk menjadikan karyawan koordinator di Kelola Tim, ubah jenis akun melalui Manajemen Akun → Edit.</p>
         <fieldset disabled={busy} className="grid gap-3">
           <WorkerSelect workers={workers} onSelect={id=>{
             const worker = workers.find(item=>item.id===id);
