@@ -10,11 +10,13 @@ export async function GET(req:NextRequest) {
  if("error" in auth)return auth.error;
  if(!(await getFeatures()).requests)return NextResponse.json({enabled:false,requests:[]});
  const db=await ensureDb();
+ const requestedStatus=(req.nextUrl.searchParams.get('status')||'Menunggu').trim();
+ const status=['Menunggu','Disetujui','Ditolak'].includes(requestedStatus)?requestedStatus:'Menunggu';
  const {rows}=await db.execute({
-   sql:`SELECT r.id,r.kind,r.reason,r.first_day,r.last_day,r.original_in,r.original_out,r.proposed_in,r.proposed_out,
+   sql:`SELECT r.id,r.kind,r.reason,r.first_day,r.last_day,r.original_in,r.original_out,r.proposed_in,r.proposed_out,r.status,r.note,r.reviewer,r.reviewed_at,
      u.full_name,u.employee_code FROM staff_requests r JOIN users u ON u.id=r.user_id
-     WHERE r.status='Menunggu' AND r.user_id<>? ORDER BY r.created_at,r.id LIMIT 100`,
-   args:[auth.user.id],
+     WHERE r.status=? AND r.user_id<>? ORDER BY r.created_at DESC,r.id LIMIT 100`,
+   args:[status,auth.user.id],
  });
  return NextResponse.json({enabled:true,requests:rows},{headers:{"Cache-Control":"private, no-store"}});
 }
