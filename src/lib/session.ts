@@ -15,7 +15,7 @@ export async function requireAdminPageSession(options?: {
     redirect("/change-password");
   }
   if (!["sys_custodian", "web_admin"].includes(user.role_code)) {
-    redirect("/login");
+    redirect("/monitor");
   }
   if (options?.custodianOnly && user.role_code !== "sys_custodian") {
     redirect("/logs");

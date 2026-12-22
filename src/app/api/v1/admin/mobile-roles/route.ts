@@ -20,11 +20,12 @@ export async function GET(req:NextRequest) {
          AND role_code IN (${MOBILE_WORKER_ROLES.map(()=>"?")})`,
     args:[id,...MOBILE_WORKER_ROLES],
   });
-  if (!result.rows.length) return fail("Akun mobile aktif tidak ditemukan.",404);
+  if (!result.rows.length) return fail("Akun aktif tidak ditemukan.",404);
   const features = await getFeatures(id);
   const scope = features.team ? await monitoringScope(id,result.rows[0].role_code==="fld_coord") : null;
+  const webScope = features.webView ? await monitoringScope(id,false,"webView") : null;
   const permissions = mobilePermissions.filter(key=>key==="teamView" ? !!scope : Boolean(features[key]));
-  return NextResponse.json({permissions,geofence:features.geofence,offline:features.offline}, {
+  return NextResponse.json({permissions,scope,webScope,geofence:features.geofence,offline:features.offline}, {
     headers:{"Cache-Control":"private, no-store"},
   });
 }
@@ -89,7 +90,7 @@ async function changeAccess(db:Transaction,body:AccessChange):Promise<NextRespon
            ON CONFLICT(target_type,target_id) DO UPDATE SET radius=excluded.radius,offline_hours=excluded.offline_hours`,
       args:[target,radius===null?null:Number(radius),hours===null?null:Number(hours),...eligible.args],
     });
-    if (!result.rowsAffected) return fail("Role atau akun mobile aktif tidak ditemukan.");
+    if (!result.rowsAffected) return fail("Role atau akun aktif tidak ditemukan.");
     return NextResponse.json({ok:true});
   }
   if (body.action==="override") {
@@ -120,7 +121,7 @@ async function changeAccess(db:Transaction,body:AccessChange):Promise<NextRespon
              expires_at=excluded.expires_at,reason=excluded.reason`,
       args:[permission,body.rule==="allow"?1:0,expiry,reason,...workerArgs],
     });
-    if (!result.rowsAffected) return fail("Akun mobile aktif tidak ditemukan.");
+    if (!result.rowsAffected) return fail("Akun aktif tidak ditemukan.");
     return NextResponse.json({ok:true});
   }
   if (body.action==="assign") {
@@ -134,7 +135,7 @@ async function changeAccess(db:Transaction,body:AccessChange):Promise<NextRespon
       AND role_code IN (${MOBILE_WORKER_ROLES.map(()=>"?")})`;
     if (!primary) {
       if (!(await db.execute({sql:worker,args:[id,...MOBILE_WORKER_ROLES]})).rows.length) {
-        return fail("Akun mobile aktif tidak ditemukan.");
+        return fail("Akun aktif tidak ditemukan.");
       }
       if (additional!=="[]") return fail("Pilih role utama.");
       await db.execute({sql:`DELETE FROM employee_mobile_roles WHERE user_id IN (${worker})`,
@@ -168,6 +169,9 @@ async function changeAccess(db:Transaction,body:AccessChange):Promise<NextRespon
       !body.permissions.every((key:MobilePermission)=>mobilePermissions.includes(key))) return fail("Hak akses tidak valid.");
   const teamScope = body.teamScope ?? "team";
   if (!teamScopes.includes(teamScope as TeamScope)) return fail("Cakupan pemantauan tidak valid.");
+  if (body.permissions.some((key:string)=>key.startsWith("web") && key!=="webView") && !body.permissions.includes("webView")) {
+    return fail("Aktifkan akses web untuk memakai fitur pemantauan web.");
+  }
   const permissions = JSON.stringify([...new Set(body.permissions)]);
   try {
     if (body.action==="create") {

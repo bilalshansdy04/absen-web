@@ -118,7 +118,7 @@ export async function POST(req: NextRequest) {
     const db = await ensureDb();
     const primary = typeof body.mobile_role_id==="string" ? body.mobile_role_id : "";
     if (primary && !MOBILE_WORKER_ROLES.includes(requestedRole)) {
-      return NextResponse.json({error:"Role mobile hanya dapat ditetapkan ke akun karyawan."},{status:400});
+      return NextResponse.json({error:"Role khusus hanya dapat ditetapkan ke akun karyawan."},{status:400});
     }
     const defaultPassword = crypto.randomBytes(18).toString("base64url");
     const passwordHash = await hashPassword(defaultPassword);
@@ -149,7 +149,7 @@ export async function POST(req: NextRequest) {
       if (!saved && primary && !(await db.execute({
         sql:"SELECT id FROM mobile_roles WHERE id=? AND archived=0",args:[primary],
       })).rows.length) {
-        return NextResponse.json({error:"Role mobile sudah tidak tersedia."},{status:409});
+        return NextResponse.json({error:"Role khusus sudah tidak tersedia."},{status:409});
       }
       if (!saved && requestedUsername && (await db.execute({
         sql: "SELECT 1 FROM users WHERE lower(username) = ? OR lower(employee_code) = ?",

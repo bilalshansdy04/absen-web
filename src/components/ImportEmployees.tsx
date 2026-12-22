@@ -45,7 +45,7 @@ export function ImportEmployees({roles,close,onComplete}:{roles:Role[];close:()=
         let issue;
         if (!name||name.length>160) issue = "Nama wajib diisi, maksimal 160 karakter.";
         else if (seen.has(name.toLowerCase())) issue = "Nama muncul lebih dari sekali di file.";
-        else if (roleName&&!role) issue = "Role mobile tidak ditemukan.";
+        else if (roleName&&!role) issue = "Role tidak ditemukan.";
         seen.add(name.toLowerCase());
         result.push({number:index+2,name,role,error:issue});
       }

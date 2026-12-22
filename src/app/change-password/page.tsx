@@ -38,7 +38,7 @@ export default function ChangePasswordPage() {
         setError(data.error || "Gagal memperbarui kata sandi.");
         return;
       }
-      router.push("/dashboard");
+      router.push("/");
       router.refresh();
     } catch {
       setError("Tidak dapat terhubung ke server.");

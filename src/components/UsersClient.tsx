@@ -361,7 +361,7 @@ export function UsersClient({
           setCreateOpen(true);setCreateError("");
         }}><UserPlus size={17}/>Tambah akun</button>
         <button type="button" className="ui-button" onClick={()=>setImportOpen(true)}>Impor Excel</button>
-        <Link className="ui-button inline-flex items-center" href="/mobile-roles">Role mobile</Link>
+        <Link className="ui-button inline-flex items-center" href="/roles">Role &amp; Akses</Link>
         <Link className="ui-button inline-flex items-center" href="/organization">Organisasi</Link>
       </div>
 
@@ -416,11 +416,11 @@ export function UsersClient({
               className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white"
             >
               <option value="fld_member">Karyawan · akses bawaan</option>
-              {mobileRoles.map(role=><option key={role.id} value={"mobile:"+role.id}>{role.name} (Mobile)</option>)}
+              {mobileRoles.map(role=><option key={role.id} value={"mobile:"+role.id}>{role.name}</option>)}
               {currentUserRole === "sys_custodian" && (
                 <>
-                  <option value="web_admin">Admin (Web)</option>
-                  <option value="sys_custodian">Super Admin (Web)</option>
+                  <option value="web_admin">Admin</option>
+                  <option value="sys_custodian">Super Admin</option>
                 </>
               )}
             </select>
@@ -739,16 +739,16 @@ export function UsersClient({
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white"
                 >
                   <option value="fld_member">
-                    Karyawan (Mobile)
+                    Karyawan
                   </option>
                   <option value="fld_coord">
-                    Koordinator Tim (Mobile)
+                    Koordinator Tim
                   </option>
-                  <option value="fld_office">Staf Kantor (Mobile)</option>
+                  <option value="fld_office">Staf Kantor</option>
                   {currentUserRole === "sys_custodian" && (
                     <>
-                      <option value="web_admin">Admin (Web)</option>
-                      <option value="sys_custodian">Super Admin (Web)</option>
+                      <option value="web_admin">Admin</option>
+                      <option value="sys_custodian">Super Admin</option>
                     </>
                   )}
                 </select>

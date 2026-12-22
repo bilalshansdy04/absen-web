@@ -95,5 +95,5 @@ export async function GET(req: NextRequest) {
       role_code: auth.user.role_code,
       role_label: accountRoleLabel(auth.user.role_code, await readPrimaryMobileRoleName(auth.user.id)),
     },
-  });
+  }, {headers:{"Cache-Control":"private, no-store"}});
 }

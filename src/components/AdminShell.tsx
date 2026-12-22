@@ -86,11 +86,12 @@ export function AdminShell({
   const [leaving, setLeaving] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
 
-  const navItems = [
+  const monitor = user.role_code !== "web_admin" && user.role_code !== "sys_custodian";
+  const navItems = monitor ? [{href:"/monitor", label:"Pantau kehadiran",icon:LayoutDashboard}] : [
     { href: "/dashboard", label: "Beranda", icon: LayoutDashboard },
     { href: "/logs", label: "Log Kehadiran", icon: ClipboardList },
     { href: "/users", label: "Manajemen Akun", icon: Users },
-    { href: "/mobile-roles", label: "Role Mobile", icon: ShieldCheck },
+    { href: "/roles", label: "Role & Akses", icon: ShieldCheck },
     { href: "/organization", label: "Organisasi", icon: UsersRound },
     { href: "/team", label: "Kelola Tim", icon: UsersRound },
     { href: "/shifts", label: "Jadwal & Shift", icon: CalendarDays },
@@ -122,9 +123,9 @@ export function AdminShell({
     }
   }
 
-  const groups = [
+  const groups = monitor ? [["Ruang kerja", "/monitor"]] : [
     ["Ruang kerja", "/dashboard","/logs","/shifts","/gallery"],
-    ["Organisasi","/users","/team","/notifications"],
+    ["Organisasi","/users","/roles","/organization","/team","/notifications"],
     ["Tinjauan","/requests","/name-requests","/sync"],
     ["Sistem","/logs/deleted","/settings"],
   ];
@@ -183,7 +184,7 @@ export function AdminShell({
           <div className="absolute right-0 top-full mt-3 w-60 rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-xl">
             <strong className="break-words">{user.full_name}</strong>
             <p className="mb-3 text-xs text-slate-500">{user.employee_code} · {user.role_label}</p>
-            <Link className="block border-y border-slate-100 py-3" href="/settings">Pengaturan<LinkProgress/></Link>
+            <Link className="block border-y border-slate-100 py-3" href={monitor?"/change-password":"/settings"}>{monitor?"Ganti kata sandi":"Pengaturan"}<LinkProgress/></Link>
             <button className="pt-3 text-red-700" onClick={handleLogout} disabled={leaving}>{leaving?"Keluar…":"Keluar"}</button>
             {logoutError && <p role="alert">Gagal keluar. Coba lagi.</p>}
           </div>

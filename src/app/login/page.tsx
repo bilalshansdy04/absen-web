@@ -42,7 +42,7 @@ export default function LoginPage() {
       if (data.user?.is_first_login) {
         router.push("/change-password");
       } else {
-        router.push("/dashboard");
+        router.push("/");
       }
       router.refresh();
     } catch {
@@ -70,7 +70,7 @@ export default function LoginPage() {
       <form onSubmit={handleSubmit} className="orbit-form w-full max-w-sm">
         <p className="mb-3 text-xs font-bold uppercase tracking-[.18em] text-[var(--brand-primary)]">Portal admin</p>
         <h2 className="text-3xl font-semibold tracking-tight">Selamat datang</h2>
-        <p className="mt-2 mb-8 text-sm text-slate-600">Masuk dengan akun administrator Anda.</p>
+        <p className="mt-2 mb-8 text-sm text-slate-600">Gunakan akun admin atau pemantau yang memiliki akses web.</p>
         <label htmlFor="employee" className="text-sm font-semibold">Username atau ID Karyawan</label>
         <div className="orbit-field"><User/><input id="employee" name="employee_code" required autoComplete="username" spellCheck={false} placeholder="Contoh: bilal332"
           value={employeeCode} onChange={e=>setEmployeeCode(e.target.value)} className="ui-input uppercase" /></div>

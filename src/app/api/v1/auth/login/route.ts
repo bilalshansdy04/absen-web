@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getFeatures } from "@/lib/features";
 import { ensureDb } from "@/lib/db";
 import {
   AUTH_COOKIE_NAME,
@@ -63,12 +64,13 @@ export async function POST(req: NextRequest) {
     const roleCode = String(row.role_code) as RoleCode;
     if (
       body.client === "web" &&
-      !["sys_custodian", "web_admin"].includes(roleCode)
+      !["sys_custodian", "web_admin"].includes(roleCode) &&
+      !(await getFeatures(String(row.id))).webView
     ) {
       return NextResponse.json(
         {
           error:
-            "Akun karyawan hanya dapat mengakses aplikasi mobile.",
+            "Akses pemantauan web belum aktif untuk akun ini. Hubungi admin.",
         },
         { status: 403 }
       );

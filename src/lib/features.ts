@@ -45,7 +45,12 @@ export async function getFeatures(userId?: string) {
     userId ? attendancePolicyOverrides(userId) : null,
   ]);
   const enabled = (key: Extract<MobilePermission, Feature>) => p[key] === "on" && (!permissions || permissions.has(key));
+  const webView = p.team === "on" && !!permissions?.has("webView");
   return {
+    webView,
+    webHistory: webView && !!permissions?.has("webHistory"),
+    webShifts: webView && p.shifts === "on" && !!permissions?.has("webShifts"),
+    webAbsences: webView && p.requests === "on" && !!permissions?.has("webAbsences"),
     reminders: p.reminders === "on" && enabled("shifts")
       ? { beforeIn: p.beforeIn, beforeOut: p.beforeOut } : null,
     checkIn: !permissions || permissions.has("checkIn"),

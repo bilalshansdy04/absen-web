@@ -12,7 +12,7 @@ export default async function HomePage() {
     redirect("/change-password");
   }
   if (!["sys_custodian", "web_admin"].includes(user.role_code)) {
-    redirect("/login");
+    redirect("/monitor");
   }
   redirect("/dashboard");
 }
