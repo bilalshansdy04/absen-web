@@ -53,6 +53,9 @@ export async function GET(req: NextRequest) {
   if (req.nextUrl.searchParams.get("photos") === "1") {
     whereClauses.push("(a.check_in_tg_file_id IS NOT NULL OR a.check_out_tg_file_id IS NOT NULL)");
   }
+  if (req.nextUrl.searchParams.get("incomplete") === "1") {
+    whereClauses.push("a.check_out_at IS NULL");
+  }
   if (search) {
     whereClauses.push(
       "(LOWER(u.full_name) LIKE ? OR LOWER(u.employee_code) LIKE ?)"

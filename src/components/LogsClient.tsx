@@ -52,11 +52,12 @@ function formatWibTime(iso: string | null): string {
 }
 
 function computeDurationLabel(inIso: string | null, outIso: string | null): string {
-  if (!inIso || !outIso) return "-";
+  if (!inIso || !outIso) return "Belum pulang";
   const diffMs = new Date(outIso).getTime() - new Date(inIso).getTime();
   if (!Number.isFinite(diffMs) || diffMs < 0) return "-";
   const mins = Math.round(diffMs / 60000);
-  return `${Math.floor(mins / 60)} jam ${mins % 60} mnt`;
+  if (mins < 60) return `${mins} menit`;
+  return `${Math.floor(mins / 60)} jam ${mins % 60} menit`;
 }
 
 export function LogsClient({
@@ -341,16 +342,16 @@ export function LogsClient({
           aria-labelledby="attendance-table-caption"
           className="table-wrapper"
         >
-          <table className="responsive-table text-sm text-left">
+          <table className="responsive-table attendance-list text-sm text-left">
             <caption id="attendance-table-caption" className="sr-only">
               Daftar log kehadiran anggota lapangan
             </caption>
             <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-600">
               <tr>
                 <th scope="col" className="px-4 py-3">Tanggal</th>
-                <th scope="col" className="px-4 py-3">Anggota</th>
-                <th scope="col" className="px-4 py-3">Check-In</th>
-                <th scope="col" className="px-4 py-3">Check-Out</th>
+                <th scope="col" className="px-4 py-3">Karyawan</th>
+                <th scope="col" className="px-4 py-3">Masuk</th>
+                <th scope="col" className="px-4 py-3">Pulang</th>
                 <th scope="col" className="px-4 py-3 text-right">Aksi</th>
               </tr>
             </thead>
@@ -377,38 +378,25 @@ export function LogsClient({
                       {log.attendance_date}
                       <span className="record-badge" data-done={!!log.check_out_at}>{log.check_out_at?"Selesai":"Belum pulang"}</span>
                     </th>
-                    <td data-label="Anggota" className="px-4 py-3">
+                    <td data-label="Karyawan" className="px-4 py-3">
                       <Link
                         href={`/users/${log.user_id}`}
                         className="font-semibold text-slate-900 hover:text-emerald-700 hover:underline"
                       >
                         <span className="person-name"><Avatar name={log.full_name}/>{log.full_name}</span>
                       </Link>
-                      <div className="text-xs text-slate-500">
+                      <div className="whitespace-nowrap text-xs text-slate-500">
                         {log.employee_code}
                       </div>
                     </td>
-                    <td data-label="Check-In" className="px-4 py-3">
+                    <td data-label="Masuk" className="px-4 py-3">
                       <div className="font-medium text-emerald-700">
                         {formatWibTime(log.check_in_at)}
                       </div>
-                      <div className="text-xs text-slate-500 max-w-xs truncate">
-                        {log.check_in_address || "-"}
+                      <div className="text-xs text-slate-500 max-w-xs whitespace-normal break-words">
+                        {log.check_in_address || "Lokasi tidak tercatat"}
                       </div>
-                    </td>
-                    <td data-label="Check-Out" className="px-4 py-3">
-                      <div className="font-medium text-orange-700">
-                        {formatWibTime(log.check_out_at)}
-                      </div>
-                      <div className="text-xs text-slate-500 max-w-xs truncate">
-                        {log.check_out_address || "-"}
-                      </div>
-                    </td>
-                    <td
-                      data-label="Aksi"
-                      className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap"
-                    >
-                      {log.check_in_tg_file_id && (
+                    {log.check_in_tg_file_id && (
                         <button
                           type="button"
                           onClick={() =>
@@ -420,10 +408,18 @@ export function LogsClient({
                           className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-medium cursor-pointer"
                         >
                           <ImageIcon className="w-3.5 h-3.5" />
-                          In
+                          Foto masuk
                         </button>
                       )}
-                      {log.check_out_tg_file_id && (
+                    </td>
+                    <td data-label="Pulang" className="px-4 py-3">
+                      <div className="font-medium text-orange-700">
+                        {log.check_out_at ? formatWibTime(log.check_out_at) : "Belum pulang"}
+                      </div>
+                      <div className="text-xs text-slate-500 max-w-xs whitespace-normal break-words">
+                        {log.check_out_address || "Lokasi tidak tercatat"}
+                      </div>
+                    {log.check_out_tg_file_id && (
                         <button
                           type="button"
                           onClick={() =>
@@ -435,9 +431,16 @@ export function LogsClient({
                           className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-orange-50 text-orange-700 hover:bg-orange-100 text-xs font-medium cursor-pointer"
                         >
                           <ImageIcon className="w-3.5 h-3.5" />
-                          Out
+                          Foto pulang
                         </button>
                       )}
+                    </td>
+                    <td
+                      data-label="Aksi"
+                      className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap"
+                    >
+                      
+                      
                       <button
                         type="button"
                         onClick={() => setDetailLog(log)}
@@ -447,14 +450,14 @@ export function LogsClient({
                         Detail
                       </button>
                       {userRole === "sys_custodian" && (
-                        <button
+                        <details><summary>Lainnya</summary><button
                           type="button"
                           onClick={() => setDeletingLog(log)}
                           className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-medium cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           Hapus
-                        </button>
+                        </button></details>
                       )}
                     </td>
                   </tr>

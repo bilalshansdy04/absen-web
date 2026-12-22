@@ -10,8 +10,12 @@ export async function GET(req:NextRequest){
  if("error" in auth)return auth.error;
  if(!(await getFeatures(auth.user.id)).requests)return disabled();
  const db=await ensureDb();
- const result=await db.execute({sql:`SELECT id,kind,first_day,last_day,status,reason,note,proposed_in,proposed_out,reviewed_at
- FROM staff_requests WHERE user_id=? ORDER BY created_at DESC,rowid DESC LIMIT 100`,args:[auth.user.id]});
+ const status=req.nextUrl.searchParams.get('status')?.trim();
+ const args:string[]=[auth.user.id];
+ const where=status && ['Menunggu','Disetujui','Ditolak'].includes(status) ? ' AND status=?' : '';
+ if(where) args.push(status!);
+ const result=await db.execute({sql:`SELECT id,kind,first_day,last_day,status,reason,note,proposed_in,proposed_out,reviewed_at,created_at
+ FROM staff_requests WHERE user_id=?${where} ORDER BY created_at DESC,rowid DESC LIMIT 100`,args});
  return NextResponse.json({requests:result.rows});
 }
 

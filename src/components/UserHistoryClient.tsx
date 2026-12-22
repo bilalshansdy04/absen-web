@@ -1,5 +1,6 @@
 "use client";
 import { Skeleton, Problem, useRemote, Photo } from "./Feedback";
+import { AccountLoginInfo } from "./AccountLoginInfo";
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Range, Timeline, printReport, Avatar } from "./RecordTools";
@@ -21,6 +22,9 @@ interface UserProfile {
   employee_code: string;
   full_name: string;
   role_label: string;
+  username: string | null;
+  is_first_login: boolean;
+  can_reset_password: boolean;
   is_active: boolean;
   is_deleted: boolean;
 }
@@ -48,22 +52,29 @@ function formatWibTime(iso: string | null): string {
 }
 
 function formatDuration(mins: number | null): string {
-  if (mins == null) return "-";
+  if (mins == null) return "Belum pulang";
+  if (mins < 60) return `${mins} menit`;
   const h = Math.floor(mins / 60);
   const m = mins % 60;
-  return `${h} jam ${m} mnt`;
+  return `${h} jam ${m} menit`;
 }
 
 export function UserHistoryClient({
   userId,
   defaultStartDate,
   defaultEndDate, compact=false,
+  temporaryPassword, onPasswordIssued,
 }: {
   compact?:boolean;
+  temporaryPassword?: string;
+  onPasswordIssued?: (password: string) => void;
   userId: string;
   defaultStartDate: string;
   defaultEndDate: string;
 }) {
+  const [issuedPassword, setIssuedPassword] = useState("");
+  const [issuing, setIssuing] = useState(false);
+  const [issueError, setIssueError] = useState("");
   const [startDate, setStartDate] = useState(defaultStartDate);
   const [endDate, setEndDate] = useState(defaultEndDate);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -103,6 +114,30 @@ export function UserHistoryClient({
         setLogs(data.logs || []);
       }
   }, [userId, startDate, endDate]), 0);
+
+  async function issuePassword() {
+    if (!profile?.can_reset_password || issuing ||
+        !window.confirm("Buat kata sandi sementara baru? Kata sandi saat ini akan diganti.")) return;
+
+    setIssuing(true);
+    setIssueError("");
+    try {
+      const response = await fetch(`/api/v1/admin/users/${encodeURIComponent(userId)}/reset-password`, { method: "POST" });
+      const data = await response.json();
+      if (!response.ok || !data.default_password) {
+        setIssueError(data.error || "Kata sandi sementara gagal dibuat.");
+        return;
+      }
+      setIssuedPassword(data.default_password);
+      onPasswordIssued?.(data.default_password);
+      setProfile(current => current ? {...current, is_first_login: true} : current);
+      await fetchData();
+    } catch {
+      setIssueError("Pembuatan kata sandi belum terkonfirmasi. Coba lagi jika pengguna masih memerlukan akses.");
+    } finally {
+      setIssuing(false);
+    }
+  }
 
   function handleExport(pdf=false) {
     if (!profile) return;
@@ -165,6 +200,15 @@ export function UserHistoryClient({
         </button></div>
       </div>
 
+      {profile && !loadError && !profile.is_deleted && <AccountLoginInfo
+        employeeCode={profile.employee_code}
+        username={profile.username}
+        temporaryPassword={profile.can_reset_password && profile.is_first_login ? (issuedPassword || temporaryPassword) : undefined}
+        issuePassword={profile.can_reset_password ? ()=>void issuePassword() : undefined}
+        working={issuing}
+      />}
+      {issueError && <p role="alert" className="text-sm text-red-700">{issueError}</p>}
+
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
@@ -199,12 +243,12 @@ export function UserHistoryClient({
       <div className="ui-panel"><Range today={defaultEndDate} start={startDate} end={endDate} change={(a,b)=>{setStartDate(a);setEndDate(b);}}/></div>
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
         <div tabIndex={0} role="region" aria-label="Histori absensi akun" className="table-wrapper">
-          <table className="responsive-table text-sm text-left">
+          <table className="responsive-table attendance-list text-sm text-left">
             <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-600">
               <tr>
                 <th scope="col" className="px-4 py-3">Tanggal</th>
-                <th scope="col" className="px-4 py-3">Check-In</th>
-                <th scope="col" className="px-4 py-3">Check-Out</th>
+                <th scope="col" className="px-4 py-3">Masuk</th>
+                <th scope="col" className="px-4 py-3">Pulang</th>
                 <th scope="col" className="px-4 py-3">Durasi</th>
                 <th scope="col" className="px-4 py-3 text-right">Detail</th>
               </tr>
@@ -228,20 +272,20 @@ export function UserHistoryClient({
                     <th scope="row" className="px-4 py-3 font-medium text-slate-800 whitespace-nowrap">
                       {log.attendance_date}
                     </th>
-                    <td data-label="Check-In" className="px-4 py-3">
+                    <td data-label="Masuk" className="px-4 py-3">
                       <div className="font-medium text-emerald-700">
                         {formatWibTime(log.check_in_at)}
                       </div>
-                      <div className="text-xs text-slate-500 max-w-xs truncate">
-                        {log.check_in_address || "-"}
+                      <div className="text-xs text-slate-500 max-w-xs whitespace-normal break-words">
+                        {log.check_in_address || "Lokasi tidak tercatat"}
                       </div>
                     </td>
-                    <td data-label="Check-Out" className="px-4 py-3">
+                    <td data-label="Pulang" className="px-4 py-3">
                       <div className="font-medium text-orange-700">
-                        {formatWibTime(log.check_out_at)}
+                        {log.check_out_at ? formatWibTime(log.check_out_at) : "Belum pulang"}
                       </div>
-                      <div className="text-xs text-slate-500 max-w-xs truncate">
-                        {log.check_out_address || "-"}
+                      <div className="text-xs text-slate-500 max-w-xs whitespace-normal break-words">
+                        {log.check_out_address || "Lokasi tidak tercatat"}
                       </div>
                     </td>
                     <td data-label="Durasi" className="px-4 py-3 font-medium text-slate-700">

@@ -533,3 +533,28 @@ button.person-name:hover {color:var(--brand-primary);text-decoration:underline}
  .workflow .record-stats {grid-template-columns:1fr}
  .workflow .record-stats .work-card {display:flex;justify-content:space-between;align-items:center;padding:10px 16px}
 }
+
+/* Only the log and employee-history tables use these container breakpoints. */
+.attendance-list {table-layout:fixed}
+.attendance-list th:first-child {width:8rem}
+.attendance-list thead th:last-child {width:10rem}
+.attendance-list:has([data-label="Karyawan"]) thead th:nth-child(2) {width:13rem}
+.attendance-list [data-label="Masuk"]>div:first-child,.attendance-list [data-label="Pulang"]>div:first-child {white-space:nowrap;font-variant-numeric:tabular-nums}
+.records .attendance-list :is(button,summary) {min-height:44px;white-space:nowrap;cursor:pointer}
+.attendance-list summary {align-content:center}
+@container (width < 1040px) {
+  .attendance-list,.attendance-list tbody {display:block}
+  .attendance-list thead {display:none}
+  .attendance-list tbody tr {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem;padding:1rem;border-bottom:1px solid #cbd5e1}
+  .records .attendance-list tbody :is(th,td) {display:block;width:auto;min-width:0;text-align:left;padding:.25rem}
+  .attendance-list [data-label="Karyawan"],.attendance-list [data-label="Durasi"] {grid-column:span 2}
+  .attendance-list [data-label="Masuk"],.attendance-list [data-label="Pulang"] {order:2;grid-column:span 2}
+  .attendance-list td[colspan] {grid-column:1/-1}
+  .attendance-list :is(td[data-label="Masuk"],td[data-label="Pulang"])::before {display:block;content:attr(data-label);color:#475569;font-size:.8rem;font-weight:600}
+}
+@container (width < 640px) {
+  .attendance-list tbody tr {grid-template-columns:minmax(0,1fr)}
+  .records .attendance-list tbody tr>* {grid-column:1}
+  .attendance-list :is([data-label="Aksi"],[data-label="Detail"]) {order:3}
+  .records .attendance-list :is(td[data-label="Detail"],td[data-label="Aksi"])::before {content:none}
+}
