@@ -1,11 +1,19 @@
+import { createHash } from "node:crypto";
 import { ensureDb } from "./db";
 import { getFeatures } from "./features";
 import { redirect } from "next/navigation";
-import { getAuthUser, ROLE_LABELS } from "./auth";
+import { extractToken, getAuthUser, ROLE_LABELS } from "./auth";
 import type { AdminSessionUser } from "@/components/AdminShell";
 
+export async function sessionScope(user: { id: string; role_code: string }) {
+  return createHash("sha256")
+    .update(JSON.stringify([user.id, user.role_code, await extractToken()]))
+    .digest("hex")
+    .slice(0, 32);
+}
 export async function requireAdminPageSession(options?: {
   custodianOnly?: boolean;
+  directory?: boolean;
 }): Promise<AdminSessionUser> {
   const user = await getAuthUser();
   if (!user) {
@@ -25,12 +33,17 @@ export async function requireAdminPageSession(options?: {
   const [features, result] = await Promise.all([
     getFeatures(),
     db.execute(`SELECT
+      ${options?.directory ? "(SELECT value FROM app_settings WHERE key='directory_revision') AS directory_revision," : ""}
       (SELECT COUNT(*) FROM staff_requests WHERE status='Menunggu') AS staff,
       (SELECT COUNT(*) FROM name_change_requests WHERE status='PENDING') AS names,
       (SELECT COUNT(*) FROM attendance_sync WHERE state='review') AS offline`),
   ]);
   const counts = result.rows[0];
   return {
+    cacheScope: await sessionScope(user),
+    directoryRevision: options?.directory
+      ? String(counts.directory_revision ?? "0")
+      : undefined,
     features,
     pending: {
       "/requests": features.requests ? Number(counts.staff) : 0,

@@ -1,4 +1,5 @@
 "use client";
+import {invalidateResource} from "@/lib/session-cache";
 import { ask } from "@/components/Feedback";
 
 import Link from "@/components/ProgressLink";
@@ -73,7 +74,7 @@ export function Roles({roles,workers,audit}:{roles:Role[];workers:Worker[];audit
           setMessage(permissionLabels[key]+" · "+(access.permissions.includes(key)?"Aktif":"Nonaktif")+" untuk "+worker.label);
         }
       }
-      refresh(()=>router.refresh());
+      invalidateResource("users");refresh(()=>router.refresh());
       return true;
     } catch {
       setError("Perubahan gagal dikonfirmasi. Periksa koneksi.");

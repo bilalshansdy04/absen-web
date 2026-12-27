@@ -210,6 +210,9 @@ WHERE u.id=? AND u.is_active=1 AND u.deleted_at IS NULL AND u.role_code IN ('fld
         await audit("assign", p.id, prev, { unit: target, position });
       }
     }
+    if(body.action!=="assign"){
+      await run("INSERT INTO app_settings(key,value) VALUES('directory_revision',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP",randomUUID());
+    }
     await tx.commit();
     return NextResponse.json({ ok: true, id });
   } catch (e) {

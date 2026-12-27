@@ -94,7 +94,7 @@ export function DashboardClient({user,data}:{user:AdminSessionUser;data:Overview
     const calendar = await res.json();
     signal.throwIfAborted();
     setMonthData({key:calendarKey,days:calendar.days || {}});
-  }, [calendarKey, calYear, calMonth, data.team, calendarWindow]));
+  }, [calendarKey, calYear, calMonth, data.team, calendarWindow]), 0, "calendar");
 
   useEffect(()=>{
     const timer = window.setInterval(()=>{

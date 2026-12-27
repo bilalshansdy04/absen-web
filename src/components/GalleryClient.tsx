@@ -73,7 +73,7 @@ export function GalleryClient({ defaultDate }: { defaultDate: string }) {
         setPhotos(items);
         setSelected({});
       }
-  }, [startDate, endDate, search, page]), 220);
+  }, [startDate, endDate, search, page]), 220, "attendance");
 
   const selectedItems = photos.filter((p) => selected[p.key]);
   const allSelected = photos.length > 0 && selectedItems.length === photos.length;

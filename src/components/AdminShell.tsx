@@ -2,7 +2,8 @@
 
 import { useTransition, useState, useRef, useEffect } from "react";
 import { canLeave } from "./SettingsGuard";
-import { Pending } from "./Feedback";
+import {activateSession,resetSession} from "@/lib/session-cache";
+import { Pending,CacheScope } from "./Feedback";
 import Link from "./ProgressLink";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
@@ -24,6 +25,8 @@ import {
 import { useBranding } from "./BrandingProvider";
 
 export interface AdminSessionUser {
+  cacheScope?:string;
+  directoryRevision?:string;
   pending: Record<string,number>;
   features: { team: boolean; shifts: boolean; requests: boolean; notifications: boolean; nameRequests: boolean };
   id: string;
@@ -108,6 +111,7 @@ export function AdminShell({
       : [{ href: "/settings", label: "Pengaturan fitur", icon: Settings }]),
   ].filter(item => featureVisible(item.href, user));
 
+  useEffect(()=>{if(user.cacheScope)activateSession(user.cacheScope)},[user.cacheScope]);
   async function handleLogout() {
     if (leaving || !await canLeave()) return;
     setLeaving(true);
@@ -115,6 +119,7 @@ export function AdminShell({
     try {
       const response = await fetch("/api/v1/auth/logout", {method: "POST", signal: AbortSignal.timeout(15000)});
       if (!response.ok) throw new Error();
+      resetSession();
       router.replace("/login");
       router.refresh();
     } catch {
@@ -191,7 +196,7 @@ export function AdminShell({
           </div>
         </details>
       </header>
-      <main id="main-content" className="min-w-0 flex-1 overflow-auto p-4 md:p-7 2xl:p-10"><div className="ui-arrive mx-auto max-w-[1440px]">{children}</div></main>
+      <main id="main-content" className="min-w-0 flex-1 overflow-auto p-4 md:p-7 2xl:p-10"><div className="ui-arrive mx-auto max-w-[1440px]"><CacheScope.Provider key={user.cacheScope} value={user.cacheScope||""}>{children}</CacheScope.Provider></div></main>
     </div>
     <dialog ref={finder} aria-label="Pencarian menu" className="orbit-finder">
       <div className="flex items-center gap-3 border-b border-slate-200 p-4"><Search size={18}/>

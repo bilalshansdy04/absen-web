@@ -1,4 +1,4 @@
-// One cache per mounted view. Never share authenticated responses across users.
+// Bounded per resource and signed-in session. Never share authenticated responses across users.
 export class ViewCache {
   private entries = new Map<string, { body: string; expires: number }>();
   private revision = 0;

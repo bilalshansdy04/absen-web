@@ -14,6 +14,7 @@ export function Teams({
   workers,
   open,
   enabled,
+  reload,
 }: Actions & { active?: Unit; tab: string }) {
   const org = hierarchy(units);
   const [q, search] = useState(""),
@@ -349,6 +350,7 @@ export function Teams({
             <details className="org-box">
               <summary>Penugasan langsung tanpa tim</summary>
               <Roster
+                reload={() => reload("workers")}
                 people={direct.map((w) => ({
                   ...w,
                   coordinator: w.direct,

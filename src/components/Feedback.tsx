@@ -1,5 +1,7 @@
 "use client";
 
+import {createContext,useContext} from "react"
+import {sharedView,invalidateResource,resetSession,type Resource} from "@/lib/session-cache"
 import {ViewCache,type ReadView} from "@/lib/view-cache";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
@@ -112,14 +114,18 @@ export function Confirm({ title, children, onClose, onConfirm, action, danger=fa
   </dialog>;
 }
 
-export function useRemote(load: (signal: AbortSignal,read: ReadView) => Promise<void>, delay = 0) {
+export const CacheScope=createContext("");
+export function useRemote(load: (signal: AbortSignal,read: ReadView) => Promise<void>, delay = 0,resource?:Resource) {
   const request = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [cache] = useState(()=>new ViewCache());
+  const [local] = useState(()=>new ViewCache());
+  const scope=useContext(CacheScope);
+  const invalidate=useCallback(()=>{if(scope&&resource)invalidateResource(resource);else local.clear()},[scope,resource,local]);
   const displayed = useRef("");
   const run = useCallback(async (force: boolean) => {
-    if(force)cache.clear();
+    const cache=scope&&resource?sharedView(scope,resource):local;
+    if(force)invalidate();
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
@@ -133,18 +139,19 @@ export function useRemote(load: (signal: AbortSignal,read: ReadView) => Promise<
       });
       if(!controller.signal.aborted)displayed.current=key;
     } catch (e) {
+      if(!controller.signal.aborted && e instanceof Error && ["401","403"].includes(e.message))resetSession();
       if (!controller.signal.aborted) setError(e instanceof Error && e.message === "401"
         ? "Sesi berakhir. Masuk kembali untuk melanjutkan." : "Data gagal dimuat. Periksa koneksi.");
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [load,cache]);
+  }, [load,scope,resource,local,invalidate]);
   const reload=useCallback(()=>run(true),[run]);
   useEffect(() => {
-    const timer = window.setTimeout(()=>void run(false), delay);
+    const timer = window.setTimeout(()=>void run(false), displayed.current ? delay : 0);
     return () => { window.clearTimeout(timer); request.current?.abort(); };
   }, [run, delay]);
-  return { loading, error, reload, invalidate: () => cache.clear() };
+  return { loading, error, reload, invalidate };
 }
 
 export function Photo({src, alt, className, loading}: {

@@ -4,13 +4,13 @@ import { Avatar, Pager } from "@/components/RecordTools";
 import { Pending, Problem, notify } from "@/components/Feedback";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+
 
 type Person = { id: string; name: string; code: string; coordinator: string; lead: boolean };
 const field = "min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm";
 
-export function Roster({ people }: { people: Person[] }) {
-  const router = useRouter();
+export function Roster({ people,reload }: { people: Person[];reload:()=>Promise<void> }) {
+
   const [query,setQuery] = useState("");
   const [filter,setFilter] = useState("*");
   const [page,setPage] = useState(1);
@@ -64,7 +64,7 @@ export function Roster({ people }: { people: Person[] }) {
       if(failed.length) setError("Belum terkonfirmasi untuk "+failed.map(m=>m.name+" ("+m.code+")").join(", ")+". Periksa penugasan lalu coba lagi.");
       if(changes.length>failed.length) notify((changes.length-failed.length)+" penugasan tersimpan.");
       setPicked(failed.map(m=>m.id));
-      refresh(()=>router.refresh());
+      refresh(reload);
     } finally { setProgress(""); }
   }
   return <div className="records space-y-5">

@@ -54,7 +54,7 @@ export function NameRequestsClient() {
         signal.throwIfAborted();
         setRequests(data.requests || []);
       }
-  }, [statusFilter]), 0);
+  }, [statusFilter]), 0, "names");
 
   async function handleApprove(r: NameRequestRow) {
     setNotice(null);

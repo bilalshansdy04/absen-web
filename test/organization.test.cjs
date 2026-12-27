@@ -67,7 +67,9 @@ test("create, transfer, reject stale placements, and roll back partial operation
       "INSERT INTO users(id,employee_code,full_name,password_hash,role_code) VALUES(?,?,?,'-',?)",
     ).run(id, id, id, role);
   db.exec("INSERT INTO team_members VALUES ('a','c')");
+  let queries = 0;
   const execute = async (sql, args = []) => {
+    queries++;
     if (typeof sql === "object") return execute(sql.sql, sql.args);
     if (sql.startsWith("LOCK TABLE")) return;
     sql = sql
@@ -128,6 +130,11 @@ test("create, transfer, reject stale placements, and roll back partial operation
     "INSERT INTO mobile_roles(id,name,permissions) VALUES('m','Pemantau Cabang','[]'); INSERT INTO employee_mobile_roles(user_id,primary_role_id) VALUES('a','m')",
   );
   const member = (await directory(true)).workers.find((w) => w.id === "a");
+  queries = 0;
+  const partial = await directory(true, true);
+  assert.equal(queries, 1);
+  assert.equal(partial.units.length, 0);
+  assert.equal(partial.workers.find((w) => w.id === "c").led_teams, team);
   assert.equal(member.role, "fld_member");
   assert.equal(member.access, "Pemantau Cabang");
   assert.equal(member.position, "");

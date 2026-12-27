@@ -1,13 +1,15 @@
 "use client";
 import { Pending } from "@/components/Feedback";
 
-import { useState } from "react";
+import {resetSession} from "@/lib/session-cache";
+import { useState,useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { ShieldCheck, Lock, User, Eye, EyeOff, ArrowRight, Check, CalendarDays, Users } from "lucide-react";
 import { useBranding } from "@/components/BrandingProvider";
 
 export default function LoginPage() {
+  useEffect(()=>resetSession(),[]);
   const [show, setShow] = useState(false);
   const [enter, setEnter] = useState(false);
   const router = useRouter();
@@ -38,6 +40,7 @@ export default function LoginPage() {
         return;
       }
 
+      resetSession();
       setEnter(true);
       if (data.user?.is_first_login) {
         router.push("/change-password");

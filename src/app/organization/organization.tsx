@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { WorkspaceLink as Link } from "./WorkspaceLink";
 import { Panel } from "@/components/RecordTools";
@@ -44,7 +44,8 @@ export type Data = {
   workers: Worker[];
   enabled: boolean;
 };
-export type Actions = Data & { open: (task: Task) => void };
+type Reload = (mode: "all" | "workers") => Promise<void>;
+export type Actions = Data & { reload: Reload; open: (task: Task) => void };
 export const icons = {
   branch: Building2,
   division: Layers,
@@ -54,12 +55,19 @@ export const icons = {
 export function Workspace({
   area,
   params,
+  reload,
+  refreshing,
   ...data
-}: Data & { area: string; params: Record<string, string | undefined> }) {
+}: Data & {
+  reload: Reload;
+  refreshing: boolean;
+  area: string;
+  params: Record<string, string | undefined>;
+}) {
   const { units, workers } = data;
   const router = useRouter();
   const [revision, revise] = useState(0);
-  const [refreshing, start] = useTransition();
+
   const placed = workers.find((w) => w.code === params.place);
   const [task, open] = useState<Task | null>(
     placed
@@ -88,7 +96,7 @@ export function Workspace({
   const active = units.find(
     (u) => u.kind === "team" && u.id === current.get("id"),
   );
-  const actions = { ...data, open };
+  const actions = { ...data, open, reload };
   const close = (to?: string, saved = false) => {
     open(null);
     const url =
@@ -103,7 +111,7 @@ export function Workspace({
       }
       window.history.replaceState(null, "", url);
     }
-    if (saved) start(() => router.refresh());
+    if (saved) void reload(task?.kind === "assign" ? "workers" : "all");
   };
   return (
     <section className="records org space-y-5">
@@ -157,7 +165,7 @@ export function Workspace({
               aria-label="Perbarui data"
               title="Perbarui data"
               disabled={refreshing}
-              onClick={() => start(() => router.refresh())}
+              onClick={() => void reload("all")}
             >
               <RefreshCw
                 size={17}

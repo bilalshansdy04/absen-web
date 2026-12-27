@@ -60,7 +60,7 @@ export function DeletedLogsClient() {
         setTotal(data.total);
         setLogs(data.logs || []);
       }
-  }, [search,page]), 220);
+  }, [search,page]), 220, "attendance");
 
   return (
     <div className="records space-y-5">

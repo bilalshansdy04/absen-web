@@ -112,7 +112,7 @@ export function UserHistoryClient({
         setSummary(data.summary);
         setLogs(data.logs || []);
       }
-  }, [userId, startDate, endDate]), 0);
+  }, [userId, startDate, endDate]), 0, "attendance");
 
   async function issuePassword() {
     if (!profile?.can_reset_password || issuing ||

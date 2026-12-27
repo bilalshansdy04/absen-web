@@ -166,7 +166,7 @@ export function LogsClient({
         if (data.metrics) setMetrics(data.metrics);
         setTotalPages(data.pagination?.total_pages || 1);
       }
-  }, [startDate, endDate, page, search]), 220);
+  }, [startDate, endDate, page, search]), 220, "attendance");
 
   async function handleConfirmDeleteLog() {
     if (!deletingLog) return;

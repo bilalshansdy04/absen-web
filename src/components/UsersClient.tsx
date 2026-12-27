@@ -242,7 +242,7 @@ export function UsersClient({
         setPagination({page:data.page,pages:data.pages,total:data.total});
         setUsers(data.users || []);
       }
-  }, [search, showDeletedTab, page, role]), 220);
+  }, [search, showDeletedTab, page, role]), 220, "users");
 
   useEffect(() => {
     const name = fullName.trim();
