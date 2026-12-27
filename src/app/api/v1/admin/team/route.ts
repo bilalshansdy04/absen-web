@@ -18,7 +18,7 @@ export async function PUT(req: NextRequest) {
     sql: `INSERT INTO team_members(member_id, coordinator_id)
       SELECT m.id, c.id FROM users m JOIN users c ON c.id=?
       WHERE m.id=? AND m.role_code='fld_member' AND c.role_code='fld_coord'
-        AND m.is_active=1 AND c.is_active=1 AND m.deleted_at IS NULL AND c.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM employee_organization e JOIN organization_units o ON o.id=e.unit_id WHERE e.user_id=m.id AND o.kind='team') AND m.is_active=1 AND c.is_active=1 AND m.deleted_at IS NULL AND c.deleted_at IS NULL
         AND COALESCE((SELECT coordinator_id FROM team_members WHERE member_id=m.id),'')=?
       ON CONFLICT(member_id) DO UPDATE SET coordinator_id=excluded.coordinator_id`,
     args: [coordinator, member, previous],

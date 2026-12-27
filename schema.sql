@@ -194,3 +194,17 @@ CREATE TABLE IF NOT EXISTS mobile_access_audit (
   details TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+
+ALTER TABLE organization_units ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '';
+ALTER TABLE organization_units ADD COLUMN IF NOT EXISTS code TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS team_coordinators (
+  team_id TEXT PRIMARY KEY REFERENCES organization_units(id) ON DELETE CASCADE,
+  coordinator_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT
+);
+CREATE INDEX IF NOT EXISTS team_lead_idx ON team_coordinators(coordinator_id);
+CREATE INDEX IF NOT EXISTS placement_unit_idx ON employee_organization(unit_id);
+CREATE TABLE IF NOT EXISTS organization_history (
+  id TEXT PRIMARY KEY, actor_id TEXT NOT NULL, action TEXT NOT NULL,
+  entity_id TEXT NOT NULL, prior JSONB, updated JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

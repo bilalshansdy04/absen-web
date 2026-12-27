@@ -6,7 +6,7 @@ import type {AdminSessionUser} from "@/components/AdminShell";
 export const workerScope = `u.is_active=1 AND u.deleted_at IS NULL
   AND u.role_code IN ('fld_coord','fld_member','fld_office')
   AND (?='' OR (u.role_code='fld_member' AND EXISTS (
-    SELECT 1 FROM team_members t JOIN users c ON c.id=t.coordinator_id
+    SELECT 1 FROM (SELECT member_id,coordinator_id FROM team_members UNION ALL SELECT e.user_id,t.coordinator_id FROM employee_organization e JOIN team_coordinators t ON t.team_id=e.unit_id) t JOIN users c ON c.id=t.coordinator_id
     WHERE t.member_id=u.id AND c.role_code='fld_coord' AND c.is_active=1 AND c.deleted_at IS NULL
       AND t.coordinator_id=?)))`;
 

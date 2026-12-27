@@ -70,7 +70,7 @@ export function UsersClient({
   const [importOpen,setImportOpen]=useState(false);
   const [createOpen,setCreateOpen]=useState(false);
   const [createError,setCreateError]=useState("");
-  const [credentials,setCredentials]=useState<{id:string;username:string;password:string;name:string}|null>(null);
+  const [credentials,setCredentials]=useState<{id:string;username:string;password:string;name:string;place:boolean}|null>(null);
   const [temporaryPasswords,setTemporaryPasswords]=useState<Record<string,string>>({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -292,7 +292,7 @@ export function UsersClient({
         setCreateError(data.error || "Gagal membuat akun.");
         return;
       }
-      setCredentials({id:data.user.employee_code, username:data.user.username, password:data.default_password, name:data.user.full_name});
+      setCredentials({id:data.user.employee_code, username:data.user.username, password:data.default_password, name:data.user.full_name, place:data.user.role_code.startsWith('fld_')});
       setTemporaryPasswords(current=>({...current,[data.user.id]:data.default_password}));
       setUsername("");
       setSuggestions([]);
@@ -374,7 +374,7 @@ export function UsersClient({
       {credentials ? <div className="space-y-4">
         <div className="flex gap-3 items-center"><Avatar name={credentials.name}/><strong>{credentials.name}</strong></div>
         <AccountLoginInfo employeeCode={credentials.id} username={credentials.username} temporaryPassword={credentials.password}/>
-        <button type="button" className="ui-button" onClick={()=>setCredentials(null)}>Buat akun lagi</button>
+        {credentials.place && <Link className="ui-button ui-primary" href={"/team?place="+encodeURIComponent(credentials.id)}>Tempatkan sekarang</Link>} <button type="button" className="ui-button" onClick={()=>setCredentials(null)}>Buat akun lagi</button>
       </div> : <form
         onSubmit={handleCreateUser}
         className="ui-panel account-form space-y-4"

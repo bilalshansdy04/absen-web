@@ -1,0 +1,159 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const ts = require("typescript");
+const { DatabaseSync } = require("node:sqlite");
+function load(file, stubs = {}) {
+  const js = ts.transpileModule(fs.readFileSync("src/" + file, "utf8"), {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX,
+      esModuleInterop: true,
+    },
+  }).outputText;
+  const exports = {};
+  new Function("require", "exports", js)(
+    (key) => stubs[key] ?? require(key),
+    exports,
+  );
+  return exports;
+}
+const model = load("lib/organization.ts");
+test("branch, division and team form a path independent of job title", () => {
+  const org = model.hierarchy([
+    { id: "a", kind: "branch", name: "Surabaya" },
+    { id: "b", parent: "a", kind: "division", name: "Operasional" },
+    { id: "c", parent: "b", kind: "team", name: "Barat" },
+    { id: "d", kind: "position", name: "Driver" },
+  ]);
+  assert.equal(org.title("c"), "Surabaya › Operasional › Barat");
+  assert.equal(model.parentKind("team"), "division");
+  assert.equal(model.parentKind("position"), null);
+  assert.equal(org.title("d"), "Driver");
+});
+// Isolate the route from credentials and external services. PostgreSQL row locks are not exercised here.
+test("create, transfer, reject stale placements, and roll back partial operations", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const schema = fs.readFileSync("schema.sql", "utf8");
+  for (const table of [
+    "users",
+    "app_settings",
+    "team_members",
+    "organization_units",
+    "employee_organization",
+    "team_coordinators",
+    "organization_history",
+    "attendance_logs",
+    "staff_requests",
+    "shifts",
+  ]) {
+    const start = schema.indexOf("CREATE TABLE IF NOT EXISTS " + table + " (");
+    assert.notEqual(start, -1);
+    db.exec(schema.slice(start, schema.indexOf(";", start) + 1));
+  }
+  for (const line of schema.match(/ALTER TABLE organization_units .*;/g))
+    db.exec(line.replace("IF NOT EXISTS ", ""));
+  for (const [id, role] of [
+    ["a", "fld_member"],
+    ["b", "fld_member"],
+    ["c", "fld_coord"],
+    ["d", "fld_coord"],
+  ])
+    db.prepare(
+      "INSERT INTO users(id,employee_code,full_name,password_hash,role_code) VALUES(?,?,?,'-',?)",
+    ).run(id, id, id, role);
+  db.exec("INSERT INTO team_members VALUES ('a','c')");
+  const execute = async (sql, args = []) => {
+    if (typeof sql === "object") return execute(sql.sql, sql.args);
+    if (sql.startsWith("LOCK TABLE")) return;
+    sql = sql
+      .replace(/ FOR SHARE( OF u)?/g, "")
+      .replaceAll("::boolean", "")
+      .replaceAll("COLLATE NOCASE", "");
+    const rows = db
+      .prepare(sql)
+      .all(...args.map((a) => (typeof a === "boolean" ? Number(a) : a)));
+    return { rows };
+  };
+  const stubs = {
+    "@/lib/db": {
+      ensureDb: async () => ({
+        execute,
+        transaction: async () => {
+          db.exec("BEGIN");
+          return { execute, commit: () => db.exec("COMMIT"), close: () => {} };
+        },
+      }),
+    },
+    "@/lib/auth": {
+      requireRole: async () => ({
+        user: { id: "admin", employee_code: "admin" },
+      }),
+    },
+    "@/lib/features": { getFeatures: async () => ({ team: true }) },
+    "@/lib/organization": model,
+  };
+  const { POST } = load("app/api/v1/admin/organization/route.ts", stubs);
+  async function post(body, status = 200) {
+    const res = await POST({ json: async () => body });
+    const reply = await res.json();
+    assert.equal(res.status, status, reply.error);
+    return reply.id;
+  }
+  const create = (kind, parent, extra = {}) =>
+    post({ action: "create", kind, name: kind, parent, ...extra });
+  await post({ action: "company", name: "Contoh" });
+  const branch = await create("branch");
+  await post(
+    { action: "create", kind: "team", name: "invalid", parent: branch },
+    400,
+  );
+  const division = await create("division", branch);
+  const people = [
+    { id: "a", unit: "", position: "", direct: "c" },
+    { id: "b", unit: "", position: "", direct: "" },
+  ];
+  const team = await create("team", division, { lead: "c", people });
+  assert.equal(db.prepare("SELECT * FROM team_members").all().length, 0);
+  const { directory } = load("lib/organization-data.ts", {
+    "./db": stubs["@/lib/db"],
+    "./time": { getAttendanceDateString: () => "2026-12-27" },
+  });
+  const data = await directory();
+  assert.equal(data.company, "Contoh");
+  assert.equal(data.workers.filter((w) => w.unit === team).length, 2);
+  const list = () =>
+    db
+      .prepare("SELECT unit_id FROM employee_organization")
+      .all()
+      .map((r) => r.unit_id);
+  assert.deepEqual(list(), [team, team]);
+  await post({ action: "remove", id: team }, 400);
+  const members = people.map((p) => ({ ...p, unit: team, direct: "" }));
+  await post(
+    { action: "assign", unit: division, people: [members[0], people[1]] },
+    400,
+  );
+  assert.deepEqual(list(), [team, team]);
+  await post({ action: "rename", id: team, name: "Pagi", lead: "d" });
+  const reports = load("lib/team-report.ts", {
+    "./db": stubs["@/lib/db"],
+    "./features": {},
+    "./time": {},
+    "./mobile-roles": {},
+  });
+  const report = (id) =>
+    reports.teamMembers(id, "legacy", "2026-12-27", false, false);
+  assert.equal((await report("c")).length, 0);
+  assert.equal((await report("d")).length, 2);
+  await post({ action: "assign", unit: division, people: members });
+  assert.equal((await report("d")).length, 0);
+  await post({ action: "remove", id: team });
+  assert.equal(
+    db.prepare("SELECT * FROM organization_history WHERE action='assign'").all()
+      .length,
+    4,
+  );
+});

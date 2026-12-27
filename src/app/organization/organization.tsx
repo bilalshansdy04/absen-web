@@ -1,139 +1,445 @@
 "use client";
-import { ask } from "@/components/Feedback";
-
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Pending, ActionButton, EmptyState, WorkerSelect } from "@/components/Feedback";
+import Link from "@/components/ProgressLink";
+import { Panel } from "@/components/RecordTools";
+import { notify } from "@/components/Feedback";
+import { useBranding } from "@/components/BrandingProvider";
+import {
+  Building2,
+  Layers,
+  UsersRound,
+  BriefcaseBusiness,
+  ChevronRight,
+  ChevronDown,
+  Plus,
+  Minus,
+  Maximize,
+  Network,
+  List,
+  Search,
+} from "lucide-react";
+import {
+  hierarchy,
+  labels,
+  type Unit,
+  type Kind,
+  type Worker,
+} from "@/lib/organization";
+import { Editor } from "./editor";
+import { Teams } from "../team/teams";
+import "./workspace.css";
 
-const labels = {branch:"Cabang", division:"Divisi", team:"Tim", position:"Jabatan"} as const;
-export type UnitKind = keyof typeof labels;
-type Unit = {id:string; name:string; kind:UnitKind; parent:string};
-type Worker = {id:string; label:string; unit:string; position:string};
-
-export function Organization({units, workers}: {units:Unit[];workers:Worker[]}) {
+export type Task = {
+  kind: Kind | "company" | "assign" | "remove";
+  item?: Unit;
+  parent?: string;
+  selected?: string[];
+  target?: string;
+};
+export type Data = {
+  company: string;
+  units: Unit[];
+  workers: Worker[];
+  enabled: boolean;
+};
+export type Actions = Data & { open: (task: Task) => void };
+export const icons = {
+  branch: Building2,
+  division: Layers,
+  team: UsersRound,
+  position: BriefcaseBusiness,
+};
+export function Workspace({
+  area,
+  params,
+  ...data
+}: Data & { area: string; params: Record<string, string | undefined> }) {
+  const { units, workers } = data;
   const router = useRouter();
-  const [refreshing, refresh] = useTransition();
-  const [kind, setKind] = useState<UnitKind>("branch");
-  const [name, setName] = useState("");
-  const [editing, setEditing] = useState<Unit | null>(null);
-  const [busy, setBusy] = useState("");
-  const [workerId, setWorkerId] = useState("");
-  const selectedWorker = workers.find(worker => worker.id===workerId);
-  const [notice, setNotice] = useState("");
-  const [error, setError] = useState("");
-  const organization = units.filter(item=>item.kind!=="position");
-  const positions = units.filter(item=>item.kind==="position");
-  const lookup = new Map(units.map(unit=>[unit.id,unit]));
-  const parentKind = kind==="team" ? "division" : kind==="division" ? "branch" : null;
-  const blocked = !!busy || refreshing;
-
-  function path(unit:Unit):string {
-    const parent = lookup.get(unit.parent);
-    return parent ? path(parent)+" / "+unit.name : unit.name;
-  }
-  async function save(data:Record<string,unknown>) {
-    if (blocked) return false;
-    setBusy(data.action==="remove"?"remove:"+data.id:String(data.action));
-    setError("");
-    setNotice("");
-    try {
-      const res = await fetch("/api/v1/admin/organization", {
-        method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data),
-      });
-      const result = await res.json();
-      if (!res.ok) {
-        setError(result.error || "Perubahan gagal disimpan.");
-        return false;
-      }
-      setNotice("Struktur organisasi diperbarui.");
-      refresh(()=>router.refresh());
-      return true;
-    } catch {
-      setError("Perubahan gagal dikonfirmasi. Periksa koneksi.");
-      return false;
-    } finally {
-      setBusy("");
-    }
-  }
-
-  return <section className="records workflow space-y-5">
-    {refreshing && <span className="ui-progress" role="progressbar" aria-label="Memperbarui data"/>}
-    <header><h1>Organisasi</h1><p>Kelola cabang, divisi, tim, dan jabatan karyawan.</p></header>
-    {notice && <p role="status">{notice}</p>}
-    {error && <p role="alert" className="text-red-700">{error}</p>}
-    <div className="grid gap-5 lg:grid-cols-2">
-      <form className="work-card space-y-4" onSubmit={async e=>{
-        e.preventDefault();
-        const data = new FormData(e.currentTarget);
-        if (await save(editing ? {action:"rename",id:editing.id,name} :
-          {action:"create",kind,name,parent:data.get("parent")})) {
-          setName("");
-          setEditing(null);
-        }
-      }}>
-        <h2 className="font-semibold text-lg">{editing?"Ubah nama":"Tambah bagian organisasi"}</h2>
-        <fieldset disabled={blocked} className="grid gap-3">
-          {!editing && <>
-            <label>Jenis<select className="ui-input bg-white mt-1" value={kind}
-              onChange={e=>setKind(e.target.value as UnitKind)}>
-              {Object.entries(labels).map(([key,label])=><option key={key} value={key}>{label}</option>)}
-            </select></label>
-            {parentKind && <label>Induk<select key={parentKind} className="ui-input bg-white mt-1" name="parent" required defaultValue="">
-              <option value="">Pilih {labels[parentKind].toLowerCase()}</option>
-              {units.filter(unit=>unit.kind===parentKind).map(unit=><option key={unit.id} value={unit.id}>{path(unit)}</option>)}
-            </select></label>}
-          </>}
-          <label>Nama<input id="organization-name" className="ui-input bg-white mt-1" required maxLength={80}
-            value={name} onChange={e=>setName(e.target.value)}/></label>
-          <div className="flex gap-2 flex-wrap">
-            <ActionButton className="ui-button ui-primary" pending={busy==="create"||busy==="rename"} label="Menyimpan…">Simpan</ActionButton>
-            {editing&&<button type="button" className="ui-button" onClick={()=>{setEditing(null);setName("");}}>Batal</button>}
-          </div>
-        </fieldset>
-      </form>
-      <form className="work-card space-y-4" onSubmit={e=>{
-        e.preventDefault();
-        const data = new FormData(e.currentTarget);
-        void save({action:"assign",id:data.get("user"),unit:data.get("unit"),position:data.get("position")});
-      }}>
-        <h2 className="font-semibold text-lg">Tempatkan karyawan</h2>
-        <fieldset disabled={blocked || !workers.length} className="grid gap-3">
-          <WorkerSelect workers={workers} onSelect={setWorkerId}/>
-          <label>Unit<select key={workerId} className="ui-input bg-white mt-1" name="unit" defaultValue={selectedWorker?.unit??""}>
-            <option value="">Tanpa unit</option>
-            {organization.map(unit=><option value={unit.id} key={unit.id}>{path(unit)}</option>)}
-          </select></label>
-          <label>Jabatan<select key={workerId+"-position"} className="ui-input bg-white mt-1" name="position" defaultValue={selectedWorker?.position??""}>
-            <option value="">Tanpa jabatan</option>
-            {positions.map(unit=><option value={unit.id} key={unit.id}>{unit.name}</option>)}
-          </select></label>
-          <div><ActionButton className="ui-button ui-primary" pending={busy==="assign"} disabled={!selectedWorker} label="Menyimpan…">Simpan penempatan</ActionButton></div>
-        </fieldset>
-      </form>
-    </div>
-    <section className="work-card space-y-3">
-      <h2 className="font-semibold text-lg">Struktur dan jabatan</h2>
-      {!units.length && <EmptyState>Belum ada bagian organisasi.</EmptyState>}
-      {[...units].sort((a,b)=>path(a).localeCompare(path(b),"id")).map(unit=>
-        <div className="flex items-center flex-wrap gap-2 border-t border-slate-200 py-2" key={unit.id}>
-          <div className="mr-auto"><span className="work-tag">{labels[unit.kind]}</span><p className="mt-1 font-medium">{path(unit)}</p></div>
-          <button type="button" disabled={blocked} className="ui-button" onClick={()=>{setEditing(unit);setName(unit.name);document.getElementById("organization-name")?.focus();}}>Ubah nama</button>
-          <button type="button" disabled={blocked} className="ui-button text-red-700" onClick={async()=>{
-            if (await ask("Hapus dari organisasi?",unit.name+" akan dihapus dari struktur organisasi.","Hapus",true)) void save({action:"remove",id:unit.id});
-          }}>{busy==="remove:"+unit.id?<Pending>Menghapus…</Pending>:"Hapus"}</button>
-        </div>
+  const [revision, revise] = useState(0);
+  const [refreshing, start] = useTransition();
+  const placed = workers.find((w) => w.code === params.place);
+  const [task, open] = useState<Task | null>(
+    placed
+      ? { kind: "assign", selected: [placed.id] }
+      : params.create
+        ? { kind: "team", parent: params.create }
+        : null,
+  );
+  const team = area === "team";
+  const tab = params.tab || (team ? "teams" : "chart");
+  const tabs = team
+    ? [
+        ["teams", "Daftar Tim"],
+        ["people", "Penempatan Karyawan"],
+        [
+          "empty",
+          "Belum Ditempatkan (" + workers.filter((w) => !w.unit).length + ")",
+        ],
+      ]
+    : [
+        ["chart", "Struktur Organisasi"],
+        ["units", "Cabang & Divisi"],
+        ["jobs", "Jabatan"],
+      ];
+  const active = units.find((u) => u.kind === "team" && u.id === params.id);
+  const actions = { ...data, open };
+  const close = (to?: string) => {
+    open(null);
+    start(() => {
+      if (to || params.create || params.place)
+        router.replace(to || "/team" + (params.place ? "?tab=people" : ""));
+      router.refresh();
+    });
+  };
+  return (
+    <section className="records org space-y-5">
+      {refreshing && <span role="progressbar" className="ui-progress" />}
+      {!active && (
+        <>
+          <header className="org-line">
+            <div>
+              <h1>{team ? "Kelola Tim" : "Organisasi"}</h1>
+              <p>
+                {team
+                  ? "Atur penempatan, anggota, dan koordinator."
+                  : "Susun cabang dan divisi perusahaan, lalu kelola tim di dalamnya."}
+              </p>
+            </div>
+            {team && tab !== "teams" ? null : (
+              <button
+                className="ui-button ui-primary"
+                onClick={() =>
+                  open({
+                    kind: team
+                      ? "team"
+                      : tab === "jobs"
+                        ? "position"
+                        : "branch",
+                  })
+                }
+              >
+                <Plus size={17} />
+                {team
+                  ? "Buat Tim"
+                  : tab === "jobs"
+                    ? "Tambah Jabatan"
+                    : "Tambah Cabang"}
+              </button>
+            )}
+          </header>
+          <nav className="org-tabs">
+            {tabs.map(([key, label]) => (
+              <Link
+                key={key}
+                aria-current={tab === key ? "page" : undefined}
+                href={"/" + area + "?tab=" + key}
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+        </>
+      )}
+      {team ? (
+        <Teams key={revision} {...actions} active={active} tab={tab} />
+      ) : (
+        <Structure {...actions} tab={tab} />
+      )}
+      {task && (
+        <Editor
+          {...data}
+          task={task}
+          close={() => close()}
+          saved={(id) => {
+            revise((n) => n + 1);
+            notify("Perubahan tersimpan.");
+            close(
+              task.kind === "team"
+                ? "/team?id=" + id
+                : task.kind === "remove" && active
+                  ? "/team"
+                  : undefined,
+            );
+          }}
+        />
       )}
     </section>
-    <section className="work-card space-y-3">
-      <h2 className="font-semibold text-lg">Penempatan karyawan</h2>
-      {!workers.some(worker=>worker.unit||worker.position) && <EmptyState>Belum ada penempatan.</EmptyState>}
-      {workers.filter(worker=>worker.unit||worker.position).map(worker=>{
-        const unit = lookup.get(worker.unit);
-        return <div key={worker.id} className="border-t border-slate-200 py-2">
-          <p className="font-medium">{worker.label}</p>
-          <p className="text-slate-600">{unit?path(unit):"Tanpa unit"} · {lookup.get(worker.position)?.name??"Tanpa jabatan"}</p>
-        </div>;
-      })}
-    </section>
-  </section>;
+  );
+}
+
+function Structure({
+  company,
+  units,
+  workers,
+  open,
+  tab,
+}: Actions & { tab: string }) {
+  const { app_name } = useBranding();
+  const org = hierarchy(units);
+  const [detail, show] = useState<Unit | null>(null);
+  const [query, search] = useState("");
+  const [fold, setFold] = useState<string[]>([]);
+  const [zoom, setZoom] = useState(1);
+  const chart = tab === "chart",
+    jobs = tab === "jobs";
+  const counts = new Map<string, number>();
+  for (const w of workers)
+    for (const id of [...org.path(w.unit).map((u) => u.id), w.position])
+      counts.set(id, (counts.get(id) || 0) + 1);
+  const matches = (u: Unit) =>
+    org.title(u.id).toLowerCase().includes(query.trim().toLowerCase());
+  const visible = new Set(
+    units.filter(matches).flatMap((u) => org.path(u.id).map((t) => t.id)),
+  );
+  function next(u: Unit) {
+    if (u.kind === "branch")
+      return (
+        <button
+          className="org-action"
+          onClick={() => {
+            show(null);
+            open({ kind: "division", parent: u.id });
+          }}
+        >
+          + Tambah Divisi
+        </button>
+      );
+    if (u.kind === "division")
+      return (
+        <Link className="org-action" href={"/team?create=" + u.id}>
+          + Buat Tim
+        </Link>
+      );
+    if (u.kind === "team")
+      return (
+        <Link className="org-action" href={"/team?id=" + u.id}>
+          Kelola Tim →
+        </Link>
+      );
+    return (
+      <button className="org-action" onClick={() => show(u)}>
+        Detail →
+      </button>
+    );
+  }
+  function node(u: Unit): React.ReactNode {
+    const Icon = icons[u.kind],
+      kids = org.children(u.id).filter((c) => visible.has(c.id)),
+      collapsed = fold.includes(u.id) && !query;
+    const lead = workers.find((w) => w.id === u.lead);
+    return (
+      <li key={u.id}>
+        <div className="org-node">
+          {chart && kids.length > 0 && (
+            <button
+              aria-label={"Buka atau tutup " + u.name}
+              aria-expanded={!collapsed}
+              onClick={() =>
+                setFold(
+                  collapsed
+                    ? fold.filter((id) => id !== u.id)
+                    : [...fold, u.id],
+                )
+              }
+            >
+              {collapsed ? (
+                <ChevronRight size={18} />
+              ) : (
+                <ChevronDown size={18} />
+              )}
+            </button>
+          )}
+          <button className="org-identity" onClick={() => show(u)}>
+            <span className={"org-icon " + u.kind}>
+              <Icon size={19} />
+            </span>
+            <span>
+              <small>
+                {labels[u.kind]}
+                {!chart && u.parent ? " · " + org.title(u.parent) : ""}
+              </small>
+              <strong>{u.name}</strong>
+            </span>
+          </button>
+          <small>
+            {u.kind === "team"
+              ? (lead?.name || "Tanpa koordinator") + " · "
+              : ""}
+            {counts.get(u.id) || 0} orang
+          </small>
+          {next(u)}
+        </div>
+        {chart && !collapsed && kids.length > 0 && <ul>{kids.map(node)}</ul>}
+      </li>
+    );
+  }
+  const roots = units.filter((u) =>
+    jobs
+      ? u.kind === "position" && matches(u)
+      : chart
+        ? u.kind === "branch" && visible.has(u.id)
+        : ["branch", "division"].includes(u.kind) && matches(u),
+  );
+  return (
+    <>
+      {chart && (
+        <div className="org-stats">
+          {(Object.keys(labels) as Kind[]).map((k) => {
+            const Icon = icons[k];
+            return (
+              <Link
+                key={k}
+                href={
+                  k === "team"
+                    ? "/team"
+                    : k === "position"
+                      ? "/organization?tab=jobs"
+                      : "/organization?tab=units"
+                }
+              >
+                <span className={"org-icon " + k}>
+                  <Icon size={20} />
+                </span>
+                <span>
+                  {labels[k]}
+                  <b>{units.filter((u) => u.kind === k).length}</b>
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+      <div className="org-box">
+        <div className="org-line">
+          <label className="org-find">
+            <Search size={17} />
+            <input
+              type="search"
+              placeholder={jobs ? "Cari jabatan" : "Cari dalam struktur"}
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+          </label>
+          {chart ? (
+            <div className="flex gap-2">
+              {[
+                [Minus, "Perkecil"],
+                [Maximize, "Ukuran awal"],
+                [Plus, "Perbesar"],
+              ].map(([Icon, label], i) => (
+                <button
+                  key={String(label)}
+                  aria-label={String(label)}
+                  className="ui-button"
+                  onClick={() =>
+                    setZoom(
+                      i === 1
+                        ? 1
+                        : Math.min(
+                            1.4,
+                            Math.max(0.7, zoom + (i === 0 ? -0.1 : 0.1)),
+                          ),
+                    )
+                  }
+                >
+                  <Icon size={16} />
+                </button>
+              ))}
+              <Link className="ui-button" href="/organization?tab=units">
+                <List size={16} /> Daftar
+              </Link>
+            </div>
+          ) : (
+            !jobs && (
+              <button
+                className="ui-button"
+                onClick={() => open({ kind: "division" })}
+              >
+                + Tambah Divisi
+              </button>
+            )
+          )}
+        </div>
+        <div className={chart ? "org-tree" : "org-list"}>
+          <div style={{ zoom: chart ? zoom : 1 }}>
+            {chart && (
+              <div className="org-root">
+                <Network size={21} />
+                <strong>{company || app_name}</strong>
+                <button
+                  className="text-xs underline"
+                  onClick={() => open({ kind: "company" })}
+                >
+                  {company ? "Edit nama" : "Atur nama perusahaan"}
+                </button>
+                <span>{workers.length} orang</span>
+              </div>
+            )}
+            <ul>{roots.map(node)}</ul>
+            {!roots.length && (
+              <p className="p-6 text-center">
+                {query
+                  ? "Tidak ada hasil yang cocok."
+                  : jobs
+                    ? "Tambahkan jabatan pertama, misalnya Driver."
+                    : "Mulai dengan menambahkan cabang, misalnya Kantor Pusat."}
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+      {detail && (
+        <Panel title={labels[detail.kind]} close={() => show(null)}>
+          <div className="space-y-4">
+            <h2 className="text-xl font-bold">{org.title(detail.id)}</h2>
+            <p>
+              {detail.code} {detail.description}
+            </p>
+            <div className="flex gap-2 flex-wrap">
+              <button
+                className="ui-button"
+                onClick={() => {
+                  open({ kind: detail.kind, item: detail });
+                  show(null);
+                }}
+              >
+                Edit
+              </button>
+              {detail.kind !== "position" && next(detail)}
+              <button
+                className="ui-button text-red-700"
+                disabled={
+                  !!counts.get(detail.id) || !!org.children(detail.id).length
+                }
+                onClick={() => {
+                  open({ kind: "remove", item: detail });
+                  show(null);
+                }}
+              >
+                Hapus
+              </button>
+            </div>
+            {(!!counts.get(detail.id) || !!org.children(detail.id).length) && (
+              <p>
+                Pindahkan karyawan dan bagian di bawahnya sebelum menghapus.
+              </p>
+            )}
+            {workers
+              .filter(
+                (w) =>
+                  w.position === detail.id ||
+                  org.path(w.unit).some((v) => v.id === detail.id),
+              )
+              .map((w) => (
+                <p key={w.id}>
+                  {w.name} · {w.code}
+                </p>
+              ))}
+          </div>
+        </Panel>
+      )}
+    </>
+  );
 }

@@ -6,7 +6,7 @@ export async function assignedMobilePermissions(userId: string) {
   const {rows} = await db.execute({
     sql: `SELECT r.permissions FROM employee_mobile_roles a
       LEFT JOIN mobile_roles r ON r.archived=0 AND
-        (r.id=a.primary_role_id OR r.id IN (SELECT value FROM json_each(a.additional_role_ids)))
+        (r.id=a.primary_role_id OR r.id IN (SELECT value FROM jsonb_array_elements_text(a.additional_role_ids::jsonb)))
       WHERE a.user_id=? AND EXISTS(SELECT 1 FROM users u WHERE u.id=a.user_id AND u.role_code IN ('fld_member','fld_coord','fld_office'))`,
     args: [userId],
   });
@@ -65,8 +65,8 @@ export async function monitoringScope(userId:string, legacyCoordinator:boolean, 
   const {rows} = await db.execute({
     sql:`SELECT r.team_scope FROM employee_mobile_roles a
       JOIN mobile_roles r ON r.archived=0 AND
-        (r.id=a.primary_role_id OR r.id IN (SELECT value FROM json_each(a.additional_role_ids)))
-      WHERE a.user_id=? AND ? IN (SELECT value FROM json_each(r.permissions))`,
+        (r.id=a.primary_role_id OR r.id IN (SELECT value FROM jsonb_array_elements_text(a.additional_role_ids::jsonb)))
+      WHERE a.user_id=? AND ? IN (SELECT value FROM jsonb_array_elements_text(r.permissions::jsonb))`,
     args:[userId,permission],
   });
   return [...teamScopes].reverse().find(scope=>rows.some(row=>row.team_scope===scope)) ?? (legacyCoordinator && permission==="teamView"?"legacy":"team");

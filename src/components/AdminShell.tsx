@@ -7,7 +7,7 @@ import Link from "./ProgressLink";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  CloudUpload,
+  Network, CloudUpload,
   CalendarDays, FileCheck2,
   LayoutDashboard,
   ClipboardList,
@@ -39,7 +39,6 @@ export interface AdminSessionUser {
 }
 
 export function featureVisible(href: string, user: AdminSessionUser) {
-  if (href === "/team") return user.features.team;
   if (href === "/shifts") return user.features.shifts;
   if (href === "/requests") return user.features.requests;
   if (href === "/notifications") return user.features.notifications;
@@ -93,7 +92,7 @@ export function AdminShell({
     { href: "/logs", label: "Log Kehadiran", icon: ClipboardList },
     { href: "/users", label: "Manajemen Akun", icon: Users },
     { href: "/roles", label: "Role & Akses", icon: ShieldCheck },
-    { href: "/organization", label: "Organisasi", icon: UsersRound },
+    { href: "/organization", label: "Organisasi", icon: Network },
     { href: "/team", label: "Kelola Tim", icon: UsersRound },
     { href: "/shifts", label: "Jadwal & Shift", icon: CalendarDays },
     { href: "/requests", label: "Pengajuan Pekerja", icon: FileCheck2 },
