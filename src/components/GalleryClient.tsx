@@ -29,7 +29,7 @@ export function GalleryClient({ defaultDate }: { defaultDate: string }) {
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [zipping, setZipping] = useState(false);
 
-  const {loading, error: loadError, reload: fetchPhotos} = useRemote(useCallback(async (signal: AbortSignal) => {
+  const {loading, error: loadError, reload: fetchPhotos} = useRemote(useCallback(async (signal: AbortSignal, read: import("@/lib/view-cache").ReadView) => {
       const params = new URLSearchParams({
         start_date: startDate,
         end_date: endDate,
@@ -37,7 +37,7 @@ export function GalleryClient({ defaultDate }: { defaultDate: string }) {
       });
       if (search.trim()) params.set("q", search.trim());
 
-      const res = await fetch(`/api/v1/admin/logs?${params.toString()}`, {signal});
+      const res = await read(`/api/v1/admin/logs?${params.toString()}`, 30000);
       if (!res.ok) throw new Error(String(res.status));
       {
         const data = await res.json();

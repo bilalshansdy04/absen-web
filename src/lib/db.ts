@@ -41,6 +41,14 @@ export async function ensureDb(): Promise<Db> {
   const db = getDb();
   if (!initPromise) initPromise = (async () => {
     const schema = await readFile(path.join(process.cwd(), "schema.sql"), "utf8");
+    // A warm instance shares initPromise. A new instance checks the applied schema once.
+    const version = crypto.createHash("sha256").update(schema.replaceAll("\r\n", "\n")).digest("hex");
+    const applied = await db.execute("SELECT 1 FROM absen_schema_versions WHERE version = ?", [version])
+      .catch((error: {code?: string}) => {
+        if (error.code === "42P01") return { rows: [] };
+        throw error;
+      });
+    if (applied.rows.length) return;
     await db.executeMultiple(schema);
     await db.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique ON users(lower(username))");
     const existing = await db.execute("SELECT COUNT(*) AS cnt FROM users");
@@ -50,6 +58,7 @@ export async function ensureDb(): Promise<Db> {
     }
     const without = await db.execute("SELECT id, full_name FROM users WHERE username IS NULL");
     for (const row of without.rows) await db.execute({ sql: "UPDATE users SET username=? WHERE id=? AND username IS NULL", args: [usernameCandidate(String(row.full_name)), row.id] });
+    await db.execute("INSERT INTO absen_schema_versions(version) VALUES (?) ON CONFLICT DO NOTHING", [version]);
   })().catch(e => { initPromise = null; throw e; });
   await initPromise; return db;
 }

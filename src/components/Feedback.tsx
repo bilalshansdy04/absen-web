@@ -1,5 +1,6 @@
 "use client";
 
+import {ViewCache,type ReadView} from "@/lib/view-cache";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { AlertCircle, CheckCircle2, LoaderCircle, X, Inbox, CircleHelp } from "lucide-react";
@@ -111,30 +112,39 @@ export function Confirm({ title, children, onClose, onConfirm, action, danger=fa
   </dialog>;
 }
 
-export function useRemote(load: (signal: AbortSignal) => Promise<void>, delay = 0) {
+export function useRemote(load: (signal: AbortSignal,read: ReadView) => Promise<void>, delay = 0) {
   const request = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const reload = useCallback(async () => {
+  const [cache] = useState(()=>new ViewCache());
+  const displayed = useRef("");
+  const run = useCallback(async (force: boolean) => {
+    if(force)cache.clear();
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    setLoading(true);
     setError("");
     try {
-      await load(AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]));
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]);
+      let key="";
+      await load(signal,(url,ttl=30000)=>{
+        key=url;
+        return cache.read(url, signal, ()=>{if(displayed.current!==url)setLoading(true)}, ttl);
+      });
+      if(!controller.signal.aborted)displayed.current=key;
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof Error && e.message === "401"
         ? "Sesi berakhir. Masuk kembali untuk melanjutkan." : "Data gagal dimuat. Periksa koneksi.");
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [load]);
+  }, [load,cache]);
+  const reload=useCallback(()=>run(true),[run]);
   useEffect(() => {
-    const timer = window.setTimeout(reload, delay);
+    const timer = window.setTimeout(()=>void run(false), delay);
     return () => { window.clearTimeout(timer); request.current?.abort(); };
-  }, [reload, delay]);
-  return { loading, error, reload };
+  }, [run, delay]);
+  return { loading, error, reload, invalidate: () => cache.clear() };
 }
 
 export function Photo({src, alt, className, loading}: {

@@ -12,7 +12,7 @@ export default async function Page({
   return (
     <AdminShell user={user}>
       <Workspace
-        key={JSON.stringify(params)}
+        key={params.create||params.place}
         area="team"
         params={params}
         enabled={user.features.team}

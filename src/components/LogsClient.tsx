@@ -146,7 +146,7 @@ export function LogsClient({
     }
   }, []);
 
-  const {loading, error: loadError, reload: fetchLogs} = useRemote(useCallback(async (signal: AbortSignal) => {
+  const {loading, error: loadError, reload: fetchLogs} = useRemote(useCallback(async (signal: AbortSignal, read: import("@/lib/view-cache").ReadView) => {
       const params = new URLSearchParams({
         start_date: startDate,
         end_date: endDate,
@@ -155,7 +155,7 @@ export function LogsClient({
       });
       if (search.trim()) params.set("q", search.trim());
 
-      const res = await fetch(`/api/v1/admin/logs?${params.toString()}`, {signal});
+      const res = await read(`/api/v1/admin/logs?${params.toString()}`, 30000);
       if (!res.ok) throw new Error(String(res.status));
       {
         const data = await res.json();

@@ -98,14 +98,12 @@ export function UserHistoryClient({
     }
   }, [detailLog]);
 
-  const {loading, error: loadError, reload: fetchData} = useRemote(useCallback(async (signal: AbortSignal) => {
+  const {loading, error: loadError, reload: fetchData, invalidate: invalidateHistory} = useRemote(useCallback(async (signal: AbortSignal, read: import("@/lib/view-cache").ReadView) => {
       const params = new URLSearchParams({
         start_date: startDate,
         end_date: endDate,
       });
-      const res = await fetch(
-        `/api/v1/admin/users/${userId}/logs?${params.toString()}`
-      , {signal});
+      const res = await read(`/api/v1/admin/users/${userId}/logs?${params.toString()}`, 30000);
       if (!res.ok) throw new Error(String(res.status));
       {
         const data = await res.json();
@@ -132,7 +130,7 @@ export function UserHistoryClient({
       setIssuedPassword(data.default_password);
       onPasswordIssued?.(data.default_password);
       setProfile(current => current ? {...current, is_first_login: true} : current);
-      await fetchData();
+      invalidateHistory();
     } catch {
       setIssueError("Pembuatan kata sandi belum terkonfirmasi. Coba lagi jika pengguna masih memerlukan akses.");
     } finally {

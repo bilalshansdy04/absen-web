@@ -50,9 +50,9 @@ export function DeletedLogsClient() {
     }
   }, [previewPhoto]);
 
-  const {loading, error: loadError, reload: fetchDeleted} = useRemote(useCallback(async (signal: AbortSignal) => {
+  const {loading, error: loadError, reload: fetchDeleted} = useRemote(useCallback(async (signal: AbortSignal, read: import("@/lib/view-cache").ReadView) => {
       const qs = "?page="+page+"&q="+encodeURIComponent(search.trim());
-      const res = await fetch(`/api/v1/admin/logs/deleted${qs}`, {signal});
+      const res = await read(`/api/v1/admin/logs/deleted${qs}`, 30000);
       if (!res.ok) throw new Error(String(res.status));
       {
         const data = await res.json();

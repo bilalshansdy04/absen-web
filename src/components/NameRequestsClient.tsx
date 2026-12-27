@@ -46,8 +46,8 @@ export function NameRequestsClient() {
     }
   }, [rejectingReq]);
 
-  const {loading, error: loadError, reload: fetchRequests} = useRemote(useCallback(async (signal: AbortSignal) => {
-      const res = await fetch(`/api/v1/admin/name-requests?status=${statusFilter}`, {signal});
+  const {loading, error: loadError, reload: fetchRequests} = useRemote(useCallback(async (signal: AbortSignal, read: import("@/lib/view-cache").ReadView) => {
+      const res = await read(`/api/v1/admin/name-requests?status=${statusFilter}`, 30000);
       if (!res.ok) throw new Error(String(res.status));
       {
         const data = await res.json();

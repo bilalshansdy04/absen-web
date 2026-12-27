@@ -1,9 +1,10 @@
 import { useState } from "react";
-import Link from "@/components/ProgressLink";
+import { WorkspaceLink as Link } from "../organization/WorkspaceLink";
 import { Avatar } from "@/components/RecordTools";
 import { UsersRound, LayoutGrid, List } from "lucide-react";
 import { hierarchy, type Unit } from "@/lib/organization";
 import type { Actions } from "../organization/organization";
+import { AccountTag } from "./members";
 import { Roster } from "./roster";
 
 export function Teams({
@@ -45,7 +46,13 @@ export function Teams({
   );
   const visible = rows.filter((w) =>
     matches(
-      [w.name, w.code, org.title(w.unit), org.get(w.position)?.name].join(" "),
+      [
+        w.name,
+        w.code,
+        w.access,
+        org.title(w.unit),
+        org.get(w.position)?.name,
+      ].join(" "),
     ),
   );
   const selected = rows.filter((w) => ids.includes(w.id)).map((w) => w.id);
@@ -288,6 +295,7 @@ export function Teams({
                   <span>
                     <strong>{w.name}</strong>
                     <small>{w.code}</small>
+                    <AccountTag worker={w} />
                   </span>
                 </label>
                 <div>

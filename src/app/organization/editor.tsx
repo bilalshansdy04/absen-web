@@ -1,3 +1,4 @@
+import { Members, AccountTag } from "../team/members";
 import { useState } from "react";
 import Link from "@/components/ProgressLink";
 import { Panel } from "@/components/RecordTools";
@@ -69,8 +70,7 @@ export function Editor({
     ),
     [description, setDesc] = useState(item?.description || ""),
     [code, setCode] = useState(item?.code || "");
-  const [lead, setLead] = useState(item?.lead || ""),
-    [q, search] = useState("");
+  const [lead, setLead] = useState(item?.lead || "");
   const [step, go] = useState(0),
     [busy, setBusy] = useState(false),
     [error, fail] = useState("");
@@ -90,18 +90,35 @@ export function Editor({
       ? ["Penempatan", "Tinjau"]
       : ["Detail"];
   const last = step === steps.length - 1;
-  const valid =
+  const changedPeople = assign
+    ? chosen.filter(
+        (w) => w.unit !== dest || (position !== "*" && position !== w.position),
+      )
+    : chosen;
+  const changed =
     remove ||
-    (assign && branch !== "pending") ||
-    (!!name.trim() &&
-      (kind !== "division" || !!branch) &&
-      (!team || !!division));
+    (assign
+      ? changedPeople.length > 0
+      : kind === "company"
+        ? name.trim() !== company
+        : !item ||
+          name.trim() !== item.name ||
+          description.trim() !== item.description ||
+          code.trim() !== item.code ||
+          lead !== item.lead);
+  const valid =
+    changed &&
+    (remove ||
+      (assign && branch !== "pending") ||
+      (!!name.trim() &&
+        (kind !== "division" || !!branch) &&
+        (!team || !!division)));
   const options = (type: string, parent?: string) =>
     units.filter((u) => u.kind === type && (!parent || u.parent === parent));
   const coord = (id: string) =>
     leads.find((w) => w.id === id)?.name || "Tanpa koordinator";
   async function save() {
-    if (busy) return;
+    if (busy || !valid) return;
     setBusy(true);
     fail("");
     try {
@@ -128,7 +145,7 @@ export function Editor({
           lead,
           unit: dest,
           position: position === "*" ? undefined : position,
-          people: chosen.map(({ id, unit, position, direct }) => ({
+          people: changedPeople.map(({ id, unit, position, direct }) => ({
             id,
             unit,
             position,
@@ -325,44 +342,13 @@ export function Editor({
             )}
             {wizard && step === 1 && coordinator}
             {wizard && step === 2 && (
-              <>
-                <strong>
-                  {ids.length} dipilih · Anggota bisa ditambahkan nanti
-                </strong>
-                <input
-                  type="search"
-                  className="ui-input"
-                  placeholder="Cari nama atau ID"
-                  value={q}
-                  onChange={(e) => search(e.target.value)}
-                />
-                {workers
-                  .filter(
-                    (w) =>
-                      w.id !== lead &&
-                      (w.name + w.code).toLowerCase().includes(q.toLowerCase()),
-                  )
-                  .map((w) => (
-                    <label key={w.id} className="org-check">
-                      <input
-                        type="checkbox"
-                        checked={ids.includes(w.id)}
-                        onChange={(e) =>
-                          pick(
-                            e.target.checked
-                              ? [...ids, w.id]
-                              : ids.filter((id) => id !== w.id),
-                          )
-                        }
-                      />
-                      {w.name} · {w.code}
-                      <small>
-                        {org.title(w.unit) || "Belum ditempatkan"} ·{" "}
-                        {org.get(w.position)?.name || "Tanpa jabatan"}
-                      </small>
-                    </label>
-                  ))}
-              </>
+              <Members
+                workers={workers}
+                units={units}
+                lead={lead}
+                ids={ids}
+                pick={pick}
+              />
             )}
             {last && (assign || wizard) && (
               <>
@@ -379,16 +365,16 @@ export function Editor({
                         : "Tanpa tim"}
                   </p>
                   <p>
-                    {chosen.length} orang ·{" "}
+                    {changedPeople.length} orang ·{" "}
                     {position === "*"
                       ? "Jabatan tetap"
                       : org.get(position)?.name || "Tanpa jabatan"}
                   </p>
                 </div>
-                {chosen.map((w) => (
+                {changedPeople.map((w) => (
                   <div key={w.id}>
                     <strong>
-                      {w.name} · {w.code}
+                      {w.name} · {w.code} <AccountTag worker={w} />
                     </strong>
                     <p>
                       Dari {org.title(w.unit) || "tanpa unit"} ·{" "}

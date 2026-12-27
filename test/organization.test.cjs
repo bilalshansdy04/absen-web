@@ -42,6 +42,8 @@ test("create, transfer, reject stale placements, and roll back partial operation
     "app_settings",
     "team_members",
     "organization_units",
+    "employee_mobile_roles",
+    "mobile_roles",
     "employee_organization",
     "team_coordinators",
     "organization_history",
@@ -121,7 +123,14 @@ test("create, transfer, reject stale placements, and roll back partial operation
     "./db": stubs["@/lib/db"],
     "./time": { getAttendanceDateString: () => "2026-12-27" },
   });
-  const data = await directory();
+  const data = await directory(false);
+  db.exec(
+    "INSERT INTO mobile_roles(id,name,permissions) VALUES('m','Pemantau Cabang','[]'); INSERT INTO employee_mobile_roles(user_id,primary_role_id) VALUES('a','m')",
+  );
+  const member = (await directory(true)).workers.find((w) => w.id === "a");
+  assert.equal(member.role, "fld_member");
+  assert.equal(member.access, "Pemantau Cabang");
+  assert.equal(member.position, "");
   assert.equal(data.company, "Contoh");
   assert.equal(data.workers.filter((w) => w.unit === team).length, 2);
   const list = () =>

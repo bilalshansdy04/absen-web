@@ -1,7 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import Link from "@/components/ProgressLink";
+import { useRouter, useSearchParams } from "next/navigation";
+import { WorkspaceLink as Link } from "./WorkspaceLink";
 import { Panel } from "@/components/RecordTools";
 import { notify } from "@/components/Feedback";
 import { useBranding } from "@/components/BrandingProvider";
@@ -15,6 +15,7 @@ import {
   Plus,
   Minus,
   Maximize,
+  RefreshCw,
   Network,
   List,
   Search,
@@ -68,7 +69,8 @@ export function Workspace({
         : null,
   );
   const team = area === "team";
-  const tab = params.tab || (team ? "teams" : "chart");
+  const current = useSearchParams();
+  const tab = current.get("tab") || (team ? "teams" : "chart");
   const tabs = team
     ? [
         ["teams", "Daftar Tim"],
@@ -83,15 +85,25 @@ export function Workspace({
         ["units", "Cabang & Divisi"],
         ["jobs", "Jabatan"],
       ];
-  const active = units.find((u) => u.kind === "team" && u.id === params.id);
+  const active = units.find(
+    (u) => u.kind === "team" && u.id === current.get("id"),
+  );
   const actions = { ...data, open };
-  const close = (to?: string) => {
+  const close = (to?: string, saved = false) => {
     open(null);
-    start(() => {
-      if (to || params.create || params.place)
-        router.replace(to || "/team" + (params.place ? "?tab=people" : ""));
-      router.refresh();
-    });
+    const url =
+      to ||
+      (current.has("create") || current.has("place")
+        ? "/team" + (current.has("place") ? "?tab=people" : "")
+        : "");
+    if (url) {
+      if (url.split("?")[0] !== location.pathname) {
+        router.replace(url);
+        return;
+      }
+      window.history.replaceState(null, "", url);
+    }
+    if (saved) start(() => router.refresh());
   };
   return (
     <section className="records org space-y-5">
@@ -109,7 +121,7 @@ export function Workspace({
             </div>
             {team && tab !== "teams" ? null : (
               <button
-                className="ui-button ui-primary"
+                className="ui-button ui-primary flex gap-2 justify-center items-center"
                 onClick={() =>
                   open({
                     kind: team
@@ -139,13 +151,31 @@ export function Workspace({
                 {label}
               </Link>
             ))}
+            <button
+              type="button"
+              className="ml-auto px-2"
+              aria-label="Perbarui data"
+              title="Perbarui data"
+              disabled={refreshing}
+              onClick={() => start(() => router.refresh())}
+            >
+              <RefreshCw
+                size={17}
+                className={refreshing ? "motion-safe:animate-spin" : ""}
+              />
+            </button>
           </nav>
         </>
       )}
       {team ? (
-        <Teams key={revision} {...actions} active={active} tab={tab} />
+        <Teams
+          key={tab + (active?.id ?? "") + revision}
+          {...actions}
+          active={active}
+          tab={tab}
+        />
       ) : (
-        <Structure {...actions} tab={tab} />
+        <Structure key={tab} {...actions} tab={tab} />
       )}
       {task && (
         <Editor
@@ -161,6 +191,7 @@ export function Workspace({
                 : task.kind === "remove" && active
                   ? "/team"
                   : undefined,
+              true,
             );
           }}
         />

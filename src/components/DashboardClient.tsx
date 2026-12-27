@@ -82,23 +82,24 @@ export function DashboardClient({user,data}:{user:AdminSessionUser;data:Overview
   const [calYear, setCalYear] = useState(initialYear);
   const [calMonth, setCalMonth] = useState(initialMonth);
   const calendarKey = [calYear,calMonth,data.team].join("/");
+  const calendarWindow = Math.floor(Date.parse(data.updated) / 240000);
   const [monthData, setMonthData] = useState<{key:string;days:Record<string,CalendarDayData>}>({key:"",days:{}});
   const calDays = monthData.key === calendarKey ? monthData.days : {};
   const [pinnedDate, setPinnedDate] = useState<string>(todayDate);
 
-  const {loading: calLoading, error: calError, reload: reloadMonth} = useRemote(useCallback(async (signal: AbortSignal) => {
-    const params = new URLSearchParams({year:String(calYear), month:String(calMonth), team:data.team, updated:data.updated});
-    const res = await fetch(`/api/v1/admin/calendar?${params}`, {signal});
+  const {loading: calLoading, error: calError, reload: reloadMonth} = useRemote(useCallback(async (signal: AbortSignal, read: import("@/lib/view-cache").ReadView) => {
+    const params = new URLSearchParams({year:String(calYear), month:String(calMonth), team:data.team, period:String(calendarWindow)});
+    const res = await read(`/api/v1/admin/calendar?${params}`, 240000);
     if (!res.ok) throw new Error(String(res.status));
     const calendar = await res.json();
     signal.throwIfAborted();
     setMonthData({key:calendarKey,days:calendar.days || {}});
-  }, [calendarKey, calYear, calMonth, data.team, data.updated]));
+  }, [calendarKey, calYear, calMonth, data.team, calendarWindow]));
 
   useEffect(()=>{
     const timer = window.setInterval(()=>{
       if(document.visibilityState==="visible" && !updating) transition(()=>router.refresh());
-    },60000);
+    },120000);
     return ()=>window.clearInterval(timer);
   },[router,updating]);
 
@@ -187,7 +188,7 @@ export function DashboardClient({user,data}:{user:AdminSessionUser;data:Overview
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <span role="status" className="text-slate-500">{updating ? "Memperbarui…" : "Diperbarui "+data.updated.slice(11,16)+" WIB"}</span>
-          <button className="ui-button" disabled={updating} aria-label="Perbarui dashboard" onClick={()=>transition(()=>router.refresh())}><RefreshCw className={updating?"motion-safe:animate-spin":""} size={16}/></button>
+          <button className="ui-button" disabled={updating} aria-label="Perbarui dashboard" onClick={()=>{void reloadMonth();transition(()=>router.refresh())}}><RefreshCw className={updating?"motion-safe:animate-spin":""} size={16}/></button>
           {user.features.team && <select className="ui-button max-w-52" aria-label="Filter tim" disabled={updating} value={data.team} onChange={e=>{
             const id=e.target.value;
             transition(()=>router.replace(id?"/dashboard?team="+encodeURIComponent(id):"/dashboard",{scroll:false}));

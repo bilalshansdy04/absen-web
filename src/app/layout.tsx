@@ -1,5 +1,6 @@
 import { FieldFeedback } from "@/components/FieldFeedback";
 import { Toast, ConfirmationHost } from "@/components/Feedback";
+import { cache } from "react";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -17,10 +18,12 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const requestBranding = cache(getBranding);
+
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const branding = await getBranding();
+  const branding = await requestBranding();
   return {
     title: branding.app_name,
     description: `Sistem Presensi ${branding.app_name}`,
@@ -29,7 +32,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const branding = await getBranding();
+  const branding = await requestBranding();
   return (
     <html
       lang="id"

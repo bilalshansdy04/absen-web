@@ -208,3 +208,8 @@ CREATE TABLE IF NOT EXISTS organization_history (
   entity_id TEXT NOT NULL, prior JSONB, updated JSONB,
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS absen_schema_versions (
+  version TEXT PRIMARY KEY,
+  applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

@@ -21,6 +21,7 @@ export type Worker = {
   unit: string;
   position: string;
   role: string;
+  access?: string;
   attendance: string;
   direct: string;
 };

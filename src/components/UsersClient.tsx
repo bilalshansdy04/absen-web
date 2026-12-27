@@ -83,6 +83,7 @@ export function UsersClient({
   const [editName, setEditName] = useState("");
   const [editRole, setEditRole] = useState<RoleCode>("fld_member");
   const [editPassword, setEditPassword] = useState("");
+  const editChanged = editingUser && (editName.trim() !== editingUser.full_name || editRole !== editingUser.role_code || !!editPassword.trim());
   const [savingEdit, setSavingEdit] = useState(false);
   const editDialogRef = useRef<HTMLDialogElement | null>(null);
 
@@ -123,7 +124,7 @@ export function UsersClient({
 
   async function handleSaveEdit(e: React.FormEvent) {
     e.preventDefault();
-    if (!editingUser) return;
+    if (!editingUser || !editChanged || savingEdit) return;
     setNotice(null);
     setSavingEdit(true);
     setActionLoadingText("Menyimpan perubahan akun...");
@@ -228,12 +229,12 @@ export function UsersClient({
     }
   }
 
-  const {loading, error: loadError, reload: fetchUsers} = useRemote(useCallback(async (signal: AbortSignal) => {
+  const {loading, error: loadError, reload: fetchUsers, invalidate: invalidateUsers} = useRemote(useCallback(async (signal: AbortSignal, read: import("@/lib/view-cache").ReadView) => {
       const params = new URLSearchParams({page:String(page),role});
       if (search.trim()) params.set("q", search.trim());
       if (showDeletedTab) params.set("deleted", "true");
       const qs = params.toString() ? `?${params.toString()}` : "";
-      const res = await fetch(`/api/v1/admin/users${qs}`, {signal});
+      const res = await read(`/api/v1/admin/users${qs}`, 120000);
       if (!res.ok) throw new Error(String(res.status));
       {
         const data = await res.json();
@@ -418,12 +419,13 @@ export function UsersClient({
               className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white"
             >
               <option value="fld_member">Karyawan · akses bawaan</option>
+              <option value="fld_coord">Koordinator Tim</option>
               {mobileRoles.length > 0 && <optgroup label="Karyawan dengan role akses">
                 {mobileRoles.map(role=><option key={role.id} value={"mobile:"+role.id}>{role.name}</option>)}
               </optgroup>}
               {currentUserRole === "sys_custodian" && (
                 <>
-                  <option value="web_admin">Admin</option>
+                  <option value="web_admin">Admin Web</option>
                   <option value="sys_custodian">Super Admin</option>
                 </>
               )}
@@ -432,7 +434,7 @@ export function UsersClient({
         </div>
         {createError&&<p role="alert" className="text-sm text-red-700">{createError}</p>}
         <div id="username-help" className="space-y-2 text-sm">
-          <p className="text-slate-600">ID karyawan dibuat saat akun disimpan.</p>
+          <p className="text-slate-600">ID dibuat saat akun disimpan. Untuk jabatan seperti Admin Marketing, pilih Karyawan lalu atur jabatan di Kelola Tim. Admin Web memiliki akses pengelolaan aplikasi.</p>
           {fullName.trim() && <div className="flex flex-wrap gap-2 items-center" aria-busy={suggesting}>
             {suggesting ? <Pending>Mencari username…</Pending> : suggestions.map(value =>
               <button key={value} type="button" className="ui-button" aria-pressed={username===value}
@@ -681,7 +683,7 @@ export function UsersClient({
         <UserHistoryClient key={selected.id} userId={selected.id} compact
           defaultStartDate={new Date(Date.parse(today)-30*86400000).toISOString().slice(0,10)} defaultEndDate={today}
           temporaryPassword={temporaryPasswords[selected.id]}
-          onPasswordIssued={password=>setTemporaryPasswords(current=>({...current,[selected.id]:password}))}/>
+          onPasswordIssued={password=>{setTemporaryPasswords(current=>({...current,[selected.id]:password}));invalidateUsers();setUsers(rows=>rows.map(row=>row.id===selected.id?{...row,is_first_login:true}:row));}}/>
       </Panel>}
 
       {/* Modal Edit Akun */}
@@ -750,10 +752,10 @@ export function UsersClient({
                   <option value="fld_coord">
                     Koordinator Tim
                   </option>
-                  <option value="fld_office">Staf Kantor</option>
+                  {editingUser.role_code==="fld_office" && <option value="fld_office">Staf Kantor (akun lama)</option>}
                   {currentUserRole === "sys_custodian" && (
                     <>
-                      <option value="web_admin">Admin</option>
+                      <option value="web_admin">Admin Web</option>
                       <option value="sys_custodian">Super Admin</option>
                     </>
                   )}
@@ -791,7 +793,7 @@ export function UsersClient({
               </button>
               <button
                 type="submit"
-                disabled={savingEdit}
+                disabled={savingEdit || !editChanged}
                 className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
                 {savingEdit ? <Pending>Menyimpan…</Pending> : "Simpan Perubahan"}
