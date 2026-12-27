@@ -1,6 +1,8 @@
 import pg from "pg";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { usernameCandidate } from "./identity";
 
 const { Pool } = pg;
@@ -38,8 +40,8 @@ function getDefaultPassword() { return "jatim123"; }
 export async function ensureDb(): Promise<Db> {
   const db = getDb();
   if (!initPromise) initPromise = (async () => {
-    const fs = await import("node:fs/promises");
-    await db.executeMultiple(await fs.readFile(new URL("../../schema.sql", import.meta.url), "utf8"));
+    const schema = await readFile(path.join(process.cwd(), "schema.sql"), "utf8");
+    await db.executeMultiple(schema);
     await db.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique ON users(lower(username))");
     const existing = await db.execute("SELECT COUNT(*) AS cnt FROM users");
     if (Number(existing.rows[0]?.cnt ?? 0) === 0) {

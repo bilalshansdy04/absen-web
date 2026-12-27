@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   serverExternalPackages: ["sharp"],
   outputFileTracingIncludes: {
+    "/**": ["./schema.sql"],
     "/api/v1/attendance/**": ["./fonts/**/*"],
   },
   images: {
