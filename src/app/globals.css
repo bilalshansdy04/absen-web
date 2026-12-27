@@ -436,6 +436,10 @@ button[aria-busy=true] { cursor: progress; }
 .records .responsive-table td[data-label=Aksi]>div {white-space:normal;flex-wrap:wrap;gap:6px;justify-content:flex-end}
 .records .responsive-table td[data-label=Aksi] :is(button,a){min-height:32px}
 .records .responsive-table td[data-label=Status] button{border-radius:20px}
+.account-status {
+  white-space: nowrap;
+  min-inline-size: max-content;
+}
 .records .responsive-table tbody th {font-size:12px;letter-spacing:.02em}
 .records .responsive-table tbody th,.records .responsive-table tbody td {overflow-wrap:anywhere}
 .record-tools,.record-pager,.record-filters,.record-range,.record-choice,.person-name,.team-row,.record-timeline {display:flex;align-items:center;gap:12px}

@@ -597,14 +597,14 @@ export function UsersClient({
                       </td>
                       <td data-label="Status" className="px-4 py-3">
                         {showDeletedTab ? (
-                          <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800">
+                          <span className="account-status px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800">
                             Terhapus
                           </span>
                         ) : (
                           <button
                             disabled={!canManage}
                             onClick={() => handleToggleActive(u)}
-                            className={`px-2.5 py-1 rounded-full text-xs font-semibold cursor-pointer disabled:opacity-40 ${
+                            className={`account-status px-2.5 py-1 rounded-full text-xs font-semibold cursor-pointer disabled:opacity-40 ${
                               u.is_active
                                 ? "bg-emerald-100 text-emerald-800"
                                 : "bg-slate-200 text-slate-700"
