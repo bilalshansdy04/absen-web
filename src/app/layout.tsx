@@ -3,6 +3,7 @@ import { Toast, ConfirmationHost } from "@/components/Feedback";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { faviconUrl } from "@/lib/branding-identity";
 import { getBranding } from "@/lib/branding";
 import { BrandingProvider } from "@/components/BrandingProvider";
 
@@ -23,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: branding.app_name,
     description: `Sistem Presensi ${branding.app_name}`,
-    icons: { icon: branding.logo_url ? `${branding.logo_url}?v=${encodeURIComponent(branding.updated_at || "")}` : "/favicon.ico" },
+    icons: { icon: faviconUrl(branding) },
   };
 }
 

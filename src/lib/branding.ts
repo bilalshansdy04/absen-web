@@ -1,3 +1,4 @@
+import { DEFAULT_APP_NAME } from "./branding-identity";
 import { ensureDb } from "./db";
 import { DEFAULT_PRIMARY_COLOR } from "./branding-colors";
 
@@ -10,7 +11,7 @@ export interface Branding {
 }
 
 export const DEFAULT_BRANDING: Branding = {
-  app_name: "CN Presensi",
+  app_name: DEFAULT_APP_NAME,
   primary_color: DEFAULT_PRIMARY_COLOR,
   background_color: "#F8FAFC",
   logo_url: null,

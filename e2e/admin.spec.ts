@@ -25,7 +25,7 @@ test.describe.serial("Web Admin E2E Flow", () => {
     await page.goto("/dashboard");
     await expect(page).toHaveURL(/\/login/);
     await expect(
-      page.getByRole("heading", { name: "CN Presensi" })
+      page.getByRole("heading", { name: "Absenku" })
     ).toBeVisible();
   });
 
