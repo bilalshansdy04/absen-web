@@ -20,7 +20,7 @@ function pgQuery(sql: string, args: unknown[] = []) {
 class Tx {
   constructor(private client: pg.PoolClient) {}
   async execute(q: Query, positionalArgs: unknown[] = []): Promise<DbResult> { const r = await this.client.query(pgQuery(typeof q === "string" ? q : q.sql, typeof q === "string" ? positionalArgs : q.args)); return { rows: r.rows, rowsAffected: r.rowCount ?? 0 }; }
-  async batch(queries: Query[]) { return Promise.all(queries.map(q => this.execute(q))); }
+  async batch(queries: Query[], _mode?: string) { return Promise.all(queries.map(q => this.execute(q))); }
   async commit() { await this.client.query("COMMIT"); }
   async close() { this.client.release(); }
 }
@@ -28,7 +28,7 @@ class Db {
   constructor(private pool: pg.Pool) {}
   async execute(q: Query, positionalArgs: unknown[] = []): Promise<DbResult> { const r = await this.pool.query(pgQuery(typeof q === "string" ? q : q.sql, typeof q === "string" ? positionalArgs : q.args)); return { rows: r.rows, rowsAffected: r.rowCount ?? 0 }; }
   async executeMultiple(sql: string) { for (const statement of sql.split(/;\s*(?:\r?\n|$)/).map(s => s.trim()).filter(Boolean)) await this.execute(statement); }
-  async batch(queries: Query[]) { return Promise.all(queries.map(q => this.execute(q))); }
+  async batch(queries: Query[], _mode?: string) { return Promise.all(queries.map(q => this.execute(q))); }
   async transaction(_mode?: string) { const c = await this.pool.connect(); await c.query("BEGIN"); return new Tx(c); }
 }
 let clientInstance: Db | null = null;
