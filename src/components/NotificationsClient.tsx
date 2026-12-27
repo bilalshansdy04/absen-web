@@ -1,4 +1,5 @@
 "use client";
+import { useBranding } from "./BrandingProvider";
 import { Pending, Skeleton, Problem } from "./Feedback";
 
 import { useEffect, useState, useCallback } from "react";
@@ -32,13 +33,13 @@ interface SentNotification {
   created_at: string;
 }
 
-const TEMPLATES = [
+const notificationTemplates = (appName: string) => [
   {
     label: "Pengingat Check-In",
     category: "REMINDER" as const,
     title: "Pengingat Presensi Masuk",
     message:
-      "Jangan lupa melakukan Check-In melalui aplikasi CN Presensi sebelum memulai pekerjaan hari ini.",
+      `Jangan lupa melakukan Check-In melalui aplikasi ${appName} sebelum memulai pekerjaan hari ini.`,
   },
   {
     label: "Pengingat Check-Out",
@@ -57,6 +58,7 @@ const TEMPLATES = [
 ];
 
 export function NotificationsClient() {
+  const { app_name } = useBranding();
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   const [category, setCategory] = useState<"INFO" | "REMINDER" | "IMPORTANT">(
@@ -196,7 +198,7 @@ export function NotificationsClient() {
             <span>Template Pesan Cepat (Opsional):</span>
           </div>
           <div className="flex flex-wrap gap-2">
-            {TEMPLATES.map((tpl) => (
+            {notificationTemplates(app_name).map((tpl) => (
               <button
                 key={tpl.label}
                 type="button"

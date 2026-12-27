@@ -30,5 +30,5 @@ assert.deepEqual(await read(),before);
 assert.equal(failed.status,500);
 await db.execute("DROP TRIGGER fail_color");
 assert.equal((await admin.DELETE(await req("sys_custodian"))).status,200);
-assert.equal((await read()).app_name,"CN Presensi");
+assert.equal((await read()).app_name,"Absenku");
 });
