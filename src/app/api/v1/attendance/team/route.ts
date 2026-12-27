@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
   const now = new Date();
   const day = getAttendanceDateString(now);
   const rows = await teamMembers(auth.user.id, scope, day, features.shifts, features.requests);
-  return NextResponse.json({ day, updated: getWibIsoString(now), members: rows }, {
+  return NextResponse.json({ day, shifts: features.shifts, updated: getWibIsoString(now), members: rows }, {
     headers: { "Cache-Control": "private, no-store" },
   });
 }

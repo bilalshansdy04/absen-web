@@ -55,6 +55,7 @@ export function Editor({
   const [ids, pick] = useState(task.selected || []);
   const chosen = workers.filter((w) => ids.includes(w.id));
   const single = assign && chosen.length === 1 ? chosen[0] : undefined;
+  const jobOnly = assign && task.jobOnly && !!single;
   const path = org.path(
     task.target ?? task.parent ?? item?.parent ?? single?.unit ?? "",
   );
@@ -64,7 +65,7 @@ export function Editor({
     ),
     [division, setD] = useState(level("division")),
     [group, setG] = useState(level("team"));
-  const [position, setP] = useState(single?.position ?? "*");
+  const [position, setP] = useState(task.job ?? single?.position ?? "*");
   const [name, setName] = useState(
       kind === "company" ? company : item?.name || "",
     ),
@@ -74,19 +75,21 @@ export function Editor({
   const [step, go] = useState(0),
     [busy, setBusy] = useState(false),
     [error, fail] = useState("");
-  const dest = group || division || branch;
+  const dest = jobOnly ? single.unit : group || division || branch;
   const leads = workers.filter((w) => w.role === "fld_coord");
   const title =
     kind === "company"
       ? "Profil Perusahaan"
       : assign
-        ? "Penempatan Karyawan"
+        ? jobOnly
+          ? "Atur Jabatan"
+          : "Penempatan Karyawan"
         : remove
           ? "Hapus " + item?.name
           : (item ? "Edit " : team ? "Buat " : "Tambah ") + labels[kind];
   const steps = wizard
     ? ["Informasi", "Koordinator", "Anggota", "Tinjau"]
-    : assign
+    : assign && !jobOnly
       ? ["Penempatan", "Tinjau"]
       : ["Detail"];
   const last = step === steps.length - 1;
@@ -218,6 +221,28 @@ export function Editor({
                     {single?.name || chosen.length + " karyawan dipilih"}
                   </strong>
                 )}
+                {jobOnly && (
+                  <div className="org-box">
+                    <small>Penempatan saat ini</small>
+                    <strong>
+                      {org.title(single.unit) || "Belum ditempatkan"}
+                    </strong>
+                    <p>
+                      Jabatan saat ini ·{" "}
+                      {org.get(single.position)?.name || "Tanpa jabatan"}
+                    </p>
+                    <p>
+                      Perubahan jabatan tidak mengubah penempatan atau hak
+                      akses.
+                    </p>
+                  </div>
+                )}
+                {kind === "position" && !item && (
+                  <p>
+                    Jabatan ini dapat digunakan di semua unit. Setelah disimpan,
+                    pilih karyawan untuk menetapkan jabatan.
+                  </p>
+                )}
                 {!assign && (
                   <label>
                     Nama {kind === "company" ? "perusahaan" : labels[kind]}
@@ -230,61 +255,63 @@ export function Editor({
                   </label>
                 )}
                 {item && item.parent && <p>{org.title(item.parent)}</p>}
-                {!item && (team || assign || kind === "division") && (
-                  <>
-                    <Select
-                      title="Cabang"
-                      value={branch}
-                      items={
-                        branch === "pending"
-                          ? [
-                              {
-                                id: "pending",
-                                name: "Pilih tujuan penempatan",
-                              },
-                              ...options("branch"),
-                            ]
-                          : options("branch")
-                      }
-                      set={(v) => {
-                        setB(v);
-                        setD("");
-                        setG("");
-                      }}
-                      placeholder={assign ? "Tanpa unit" : "Pilih cabang"}
-                    />
-                    {(team || assign) && branch && branch !== "pending" && (
+                {!item &&
+                  !jobOnly &&
+                  (team || assign || kind === "division") && (
+                    <>
                       <Select
-                        title="Divisi"
-                        value={division}
-                        items={options("division", branch)}
+                        title="Cabang"
+                        value={branch}
+                        items={
+                          branch === "pending"
+                            ? [
+                                {
+                                  id: "pending",
+                                  name: "Pilih tujuan penempatan",
+                                },
+                                ...options("branch"),
+                              ]
+                            : options("branch")
+                        }
                         set={(v) => {
-                          setD(v);
+                          setB(v);
+                          setD("");
                           setG("");
                         }}
-                        placeholder={assign ? "Tanpa divisi" : "Pilih divisi"}
+                        placeholder={assign ? "Tanpa unit" : "Pilih cabang"}
                       />
-                    )}
-                    {assign && division && (
-                      <Select
-                        title="Tim"
-                        value={group}
-                        items={options("team", division)}
-                        set={setG}
-                        placeholder="Tanpa tim"
-                      />
-                    )}
-                    {(team || kind === "division") &&
-                      (!options("branch").length ||
-                        (team &&
-                          branch &&
-                          !options("division", branch).length)) && (
-                        <Link className="org-action" href="/organization">
-                          Lengkapi cabang dan divisi di Organisasi →
-                        </Link>
+                      {(team || assign) && branch && branch !== "pending" && (
+                        <Select
+                          title="Divisi"
+                          value={division}
+                          items={options("division", branch)}
+                          set={(v) => {
+                            setD(v);
+                            setG("");
+                          }}
+                          placeholder={assign ? "Tanpa divisi" : "Pilih divisi"}
+                        />
                       )}
-                  </>
-                )}
+                      {assign && division && (
+                        <Select
+                          title="Tim"
+                          value={group}
+                          items={options("team", division)}
+                          set={setG}
+                          placeholder="Tanpa tim"
+                        />
+                      )}
+                      {(team || kind === "division") &&
+                        (!options("branch").length ||
+                          (team &&
+                            branch &&
+                            !options("division", branch).length)) && (
+                          <Link className="org-action" href="/organization">
+                            Lengkapi cabang dan divisi di Organisasi →
+                          </Link>
+                        )}
+                    </>
+                  )}
                 {kind === "company" ? (
                   <p>
                     Nama ini hanya tampil di bagan organisasi. Nama aplikasi
@@ -309,7 +336,10 @@ export function Editor({
                         ...options("position"),
                       ]}
                     />
-                    {group && (
+                    {jobOnly && org.get(position)?.description && (
+                      <p>{org.get(position)?.description}</p>
+                    )}
+                    {!jobOnly && group && (
                       <p>Koordinator · {coord(org.get(group)?.lead || "")}</p>
                     )}
                   </>
@@ -350,7 +380,7 @@ export function Editor({
                 pick={pick}
               />
             )}
-            {last && (assign || wizard) && (
+            {last && !jobOnly && (assign || wizard) && (
               <>
                 <div className="org-box">
                   <strong>
@@ -419,7 +449,9 @@ export function Editor({
                   ? "Hapus"
                   : wizard
                     ? "Buat Tim"
-                    : "Simpan"}
+                    : jobOnly
+                      ? "Simpan jabatan"
+                      : "Simpan"}
           </button>
         </div>
       </fieldset>

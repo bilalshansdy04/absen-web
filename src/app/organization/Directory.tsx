@@ -76,6 +76,7 @@ export function Directory({
           {...data}
           area={area}
           refreshing={refreshing}
+          loadError={error}
           reload={load}
         />
       ) : (

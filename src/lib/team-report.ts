@@ -27,7 +27,7 @@ export async function teamMembers(userId: string, scope: TeamScope | "legacy", d
         SELECT id FROM ancestors WHERE kind=?
         UNION ALL SELECT o.id FROM organization_units o JOIN visible_units v ON o.parent_id=v.id
       )
-      SELECT u.full_name, u.employee_code, a.check_in_at, a.check_out_at,
+      SELECT u.full_name, u.employee_code, j.name AS position_name, a.check_in_at, a.check_out_at,
       CASE WHEN ?::boolean THEN s.name END AS shift,
       CASE WHEN ?::boolean THEN s.start END AS start,
       CASE WHEN ?::boolean THEN s.finish END AS finish,
@@ -36,6 +36,7 @@ export async function teamMembers(userId: string, scope: TeamScope | "legacy", d
         AND kind IN ('Izin','Cuti') AND ? BETWEEN first_day AND last_day LIMIT 1
       ) END AS absence
       FROM users u LEFT JOIN employee_organization o ON o.user_id=u.id
+      LEFT JOIN organization_units j ON j.id=o.position_id
       LEFT JOIN attendance_logs a ON a.user_id=u.id AND a.attendance_date=?
       LEFT JOIN shifts s ON s.user_id=u.id AND s.day=?
       WHERE u.id<>? AND u.is_active=1 AND u.deleted_at IS NULL AND u.role_code IN ('fld_member','fld_coord','fld_office')

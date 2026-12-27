@@ -1,7 +1,8 @@
 "use client";
 import { ask } from "@/components/Feedback";
 import {Avatar} from "@/components/RecordTools";
-import {EmptyState, WorkerSelect, Pending} from "@/components/Feedback";
+import { WorkerPicker } from "./WorkerPicker";
+import {EmptyState, Pending} from "@/components/Feedback";
 import {useState, useTransition} from "react";
 import {useRouter} from "next/navigation";
 
@@ -16,6 +17,8 @@ export function Shifts({today,month,workers,dates}:{today:string;month:string;wo
  const busy=!!action||changing||refreshing;
  const [message,setMessage]=useState("");
  const [filter,setFilter]=useState("");
+ const [worker,setWorker]=useState("");
+ const [missing,setMissing]=useState(false);
  async function send(body:Record<string,unknown>){
   setAction(body.remove ? JSON.stringify([body.user,body.first]) : "save");setMessage("");
   try{
@@ -30,13 +33,14 @@ export function Shifts({today,month,workers,dates}:{today:string;month:string;wo
  <header><h1>Jadwal &amp; Shift</h1><p>Atur jam kerja, lokasi tugas, dan toleransi keterlambatan.</p></header>
  <form className="work-card" onSubmit={async e=>{
    e.preventDefault();
+   if(!worker || !workers.some(w=>w.id===worker)){setMissing(true);e.currentTarget.querySelector<HTMLButtonElement>(".shift-trigger")?.focus();return;}
    const values=Object.fromEntries(new FormData(e.currentTarget));
    if(values.replace&&!await ask("Ganti shift?", "Jadwal pada rentang ini akan diganti dan keterlambatan akan dihitung ulang.","Ganti shift"))return;
-   send({...values,grace:Number(values.grace),weekdays:!!values.weekdays,replace:!!values.replace});
+   send({...values,user:worker,grace:Number(values.grace),weekdays:!!values.weekdays,replace:!!values.replace});
  }}>
  <h2 className="font-semibold mb-4 text-lg">Buat jadwal</h2>
  <fieldset disabled={busy} className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
- <WorkerSelect workers={workers} />
+ <WorkerPicker workers={workers} value={worker} invalid={missing} select={id=>{setWorker(id);setMissing(false)}} />
  <label>Nama shift<input className={input} name="name" required maxLength={60} placeholder="Pagi"/></label>
  <label>Lokasi tugas<input className={input} name="site" maxLength={160} placeholder="Opsional"/></label>
  <label>Dari tanggal<input type="date" className={input} name="first" required defaultValue={day}/></label>
@@ -51,7 +55,7 @@ export function Shifts({today,month,workers,dates}:{today:string;month:string;wo
  <div role="status">{refreshing?<Pending>Memperbarui jadwal…</Pending>:message}</div>
  <div className="flex flex-wrap items-center gap-4"><h2 className="mr-auto text-lg font-bold">Jadwal tersimpan</h2>
  <input aria-label="Bulan jadwal" disabled={busy} className="rounded-lg border border-slate-200 bg-white p-3" type="month" value={month} onChange={e=>{const value=e.target.value;if(value)changeMonth(()=>router.push("/shifts?month="+value));}}/>
- <select className="max-w-full rounded-lg border border-slate-200 bg-white p-3" aria-label="Filter pekerja" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">Semua pekerja</option>{workers.map(w=><option key={w.id} value={w.id}>{w.label}</option>)}</select></div>
+ <WorkerPicker filter workers={workers} value={filter} disabled={busy} select={setFilter} /></div>
  {!changing&&<div className="record-stats">
  <div className="work-card">Shift bulan ini<strong>{visible.length}</strong></div>
  <div className="work-card">Pekerja terjadwal<strong>{new Set(visible.map(d=>d.user)).size}</strong></div>

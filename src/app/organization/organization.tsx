@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { WorkspaceLink as Link } from "./WorkspaceLink";
-import { Panel } from "@/components/RecordTools";
+import { UnitDetail } from "./UnitDetail";
 import { notify } from "@/components/Feedback";
 import { useBranding } from "@/components/BrandingProvider";
 import {
@@ -37,6 +37,9 @@ export type Task = {
   parent?: string;
   selected?: string[];
   target?: string;
+  jobOnly?: boolean;
+  job?: string;
+  onSaved?: (id: string) => void;
 };
 export type Data = {
   company: string;
@@ -57,10 +60,12 @@ export function Workspace({
   params,
   reload,
   refreshing,
+  loadError,
   ...data
 }: Data & {
   reload: Reload;
   refreshing: boolean;
+  loadError?: string;
   area: string;
   params: Record<string, string | undefined>;
 }) {
@@ -81,17 +86,18 @@ export function Workspace({
   const tab = current.get("tab") || (team ? "teams" : "chart");
   const tabs = team
     ? [
-        ["teams", "Daftar Tim"],
-        ["people", "Penempatan Karyawan"],
+        ["teams", "Daftar Tim", "Tim"],
+        ["people", "Penempatan Karyawan", "Penempatan"],
         [
           "empty",
           "Belum Ditempatkan (" + workers.filter((w) => !w.unit).length + ")",
+          "Tanpa unit",
         ],
       ]
     : [
-        ["chart", "Struktur Organisasi"],
-        ["units", "Cabang & Divisi"],
-        ["jobs", "Jabatan"],
+        ["chart", "Struktur Organisasi", "Struktur"],
+        ["units", "Cabang & Divisi", "Unit"],
+        ["jobs", "Jabatan", "Jabatan"],
       ];
   const active = units.find(
     (u) => u.kind === "team" && u.id === current.get("id"),
@@ -149,14 +155,18 @@ export function Workspace({
               </button>
             )}
           </header>
-          <nav className="org-tabs">
-            {tabs.map(([key, label]) => (
+          <nav
+            className="org-tabs"
+            aria-label={team ? "Menu tim" : "Menu organisasi"}
+          >
+            {tabs.map(([key, label, short]) => (
               <Link
                 key={key}
                 aria-current={tab === key ? "page" : undefined}
                 href={"/" + area + "?tab=" + key}
               >
-                {label}
+                <span className="org-tab-long">{label}</span>
+                <span className="org-tab-short">{short}</span>
               </Link>
             ))}
             <button
@@ -183,7 +193,14 @@ export function Workspace({
           tab={tab}
         />
       ) : (
-        <Structure key={tab} {...actions} tab={tab} />
+        <Structure
+          key={tab}
+          {...actions}
+          tab={tab}
+          refreshing={refreshing}
+          loadError={loadError}
+          revision={revision}
+        />
       )}
       {task && (
         <Editor
@@ -191,6 +208,7 @@ export function Workspace({
           task={task}
           close={() => close()}
           saved={(id) => {
+            task.onSaved?.(id);
             revise((n) => n + 1);
             notify("Perubahan tersimpan.");
             close(
@@ -214,10 +232,21 @@ function Structure({
   workers,
   open,
   tab,
-}: Actions & { tab: string }) {
+  enabled,
+  refreshing,
+  loadError,
+  revision,
+  reload,
+}: Actions & {
+  tab: string;
+  refreshing: boolean;
+  loadError?: string;
+  revision: number;
+}) {
   const { app_name } = useBranding();
   const org = hierarchy(units);
-  const [detail, show] = useState<Unit | null>(null);
+  const [detailId, show] = useState("");
+  const detail = org.get(detailId);
   const [query, search] = useState("");
   const [fold, setFold] = useState<string[]>([]);
   const [zoom, setZoom] = useState(1);
@@ -238,7 +267,7 @@ function Structure({
         <button
           className="org-action"
           onClick={() => {
-            show(null);
+            show("");
             open({ kind: "division", parent: u.id });
           }}
         >
@@ -258,7 +287,7 @@ function Structure({
         </Link>
       );
     return (
-      <button className="org-action" onClick={() => show(u)}>
+      <button className="org-action" onClick={() => show(u.id)}>
         Detail →
       </button>
     );
@@ -273,6 +302,7 @@ function Structure({
         <div className="org-node">
           {chart && kids.length > 0 && (
             <button
+              className="org-toggle"
               aria-label={"Buka atau tutup " + u.name}
               aria-expanded={!collapsed}
               onClick={() =>
@@ -290,7 +320,7 @@ function Structure({
               )}
             </button>
           )}
-          <button className="org-identity" onClick={() => show(u)}>
+          <button className="org-identity" onClick={() => show(u.id)}>
             <span className={"org-icon " + u.kind}>
               <Icon size={19} />
             </span>
@@ -362,7 +392,7 @@ function Structure({
             />
           </label>
           {chart ? (
-            <div className="flex gap-2">
+            <div className="org-zoom flex gap-2">
               {[
                 [Minus, "Perkecil"],
                 [Maximize, "Ukuran awal"],
@@ -430,54 +460,20 @@ function Structure({
         </div>
       </div>
       {detail && (
-        <Panel title={labels[detail.kind]} close={() => show(null)}>
-          <div className="space-y-4">
-            <h2 className="text-xl font-bold">{org.title(detail.id)}</h2>
-            <p>
-              {detail.code} {detail.description}
-            </p>
-            <div className="flex gap-2 flex-wrap">
-              <button
-                className="ui-button"
-                onClick={() => {
-                  open({ kind: detail.kind, item: detail });
-                  show(null);
-                }}
-              >
-                Edit
-              </button>
-              {detail.kind !== "position" && next(detail)}
-              <button
-                className="ui-button text-red-700"
-                disabled={
-                  !!counts.get(detail.id) || !!org.children(detail.id).length
-                }
-                onClick={() => {
-                  open({ kind: "remove", item: detail });
-                  show(null);
-                }}
-              >
-                Hapus
-              </button>
-            </div>
-            {(!!counts.get(detail.id) || !!org.children(detail.id).length) && (
-              <p>
-                Pindahkan karyawan dan bagian di bawahnya sebelum menghapus.
-              </p>
-            )}
-            {workers
-              .filter(
-                (w) =>
-                  w.position === detail.id ||
-                  org.path(w.unit).some((v) => v.id === detail.id),
-              )
-              .map((w) => (
-                <p key={w.id}>
-                  {w.name} · {w.code}
-                </p>
-              ))}
-          </div>
-        </Panel>
+        <UnitDetail
+          key={jobs ? detail.id + revision : detail.id}
+          refreshing={refreshing}
+          error={loadError}
+          reload={reload}
+          Icon={icons[detail.kind]}
+          showJob={show}
+          unit={detail}
+          units={units}
+          workers={workers}
+          enabled={enabled}
+          open={open}
+          close={() => show("")}
+        />
       )}
     </>
   );

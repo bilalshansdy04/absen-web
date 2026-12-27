@@ -50,6 +50,10 @@ test("create, transfer, reject stale placements, and roll back partial operation
     "attendance_logs",
     "staff_requests",
     "shifts",
+    "attendance_sync",
+    "notifications",
+    "notification_targets",
+    "notification_reads",
   ]) {
     const start = schema.indexOf("CREATE TABLE IF NOT EXISTS " + table + " (");
     assert.notEqual(start, -1);
@@ -153,6 +157,61 @@ test("create, transfer, reject stale placements, and roll back partial operation
     400,
   );
   assert.deepEqual(list(), [team, team]);
+  await t.test(
+    "job changes keep placement and access and reject stale assignments",
+    async () => {
+      const job = await create("position", null, { name: "Teknisi" });
+      const assign = {
+        action: "assign",
+        unit: team,
+        position: job,
+        people: [members[0]],
+      };
+      await post(assign);
+      const updated = (await directory(true)).workers.find((w) => w.id === "a");
+      const { GET } = load("app/api/v1/attendance/status/route.ts", {
+        ...stubs,
+        "@/lib/auth": {
+          requireRole: async () => ({
+            user: { id: "a", role_code: "fld_member" },
+          }),
+          accountRoleLabel: () => "Karyawan",
+        },
+        "@/lib/mobile-roles": {
+          monitoringScope: async () => null,
+          readPrimaryMobileRoleName: async () => null,
+        },
+        "@/lib/time": {
+          getAttendanceDateString: () => "2026-12-27",
+          getWibIsoString: () => "",
+        },
+      });
+      const status = await (
+        await GET({ nextUrl: new URL("https://local.test/") })
+      ).json();
+      assert.deepEqual(status.user.organization, {
+        company: "Contoh",
+        branch: "branch",
+        division: "division",
+        team: "team",
+        position_name: "Teknisi",
+        coordinator: "c",
+      });
+      assert.equal(updated.unit, team);
+      assert.equal(updated.position, job);
+      assert.equal(updated.role, member.role);
+      assert.equal(updated.access, member.access);
+      await post({ ...assign, position: "" }, 400);
+      await post({ action: "remove", id: job }, 400);
+      await post({
+        ...assign,
+        position: "",
+        people: [{ ...members[0], position: job }],
+      });
+      await post({ action: "remove", id: job });
+      assert.deepEqual(list(), [team, team]);
+    },
+  );
   await post({ action: "rename", id: team, name: "Pagi", lead: "d" });
   const reports = load("lib/team-report.ts", {
     "./db": stubs["@/lib/db"],
@@ -170,6 +229,6 @@ test("create, transfer, reject stale placements, and roll back partial operation
   assert.equal(
     db.prepare("SELECT * FROM organization_history WHERE action='assign'").all()
       .length,
-    4,
+    6,
   );
 });

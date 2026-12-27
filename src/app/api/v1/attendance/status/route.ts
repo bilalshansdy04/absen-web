@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
       args: [auth.user.id, getAttendanceDateString(new Date(now.getTime() - (limit - 1) * 86400000)), todayDate],
     }),
     db.execute({
-      sql: `SELECT COUNT(*) as cnt
+      sql: `SELECT (SELECT COUNT(*)
             FROM notifications n
             WHERE (
               n.target_type = 'ALL'
@@ -38,8 +38,23 @@ export async function GET(req: NextRequest) {
             AND NOT EXISTS (
               SELECT 1 FROM notification_reads nr
               WHERE nr.notification_id = n.id AND nr.user_id = ?
-            )`,
-      args: [auth.user.id, auth.user.id],
+            )) AS cnt,
+            (SELECT value FROM app_settings WHERE key='company_name') AS company,
+            CASE WHEN u.kind='branch' THEN u.name WHEN p.kind='branch' THEN p.name ELSE b.name END AS branch,
+            CASE WHEN u.kind='division' THEN u.name WHEN p.kind='division' THEN p.name END AS division,
+            CASE WHEN u.kind='team' THEN u.name END AS team,
+            j.name AS position_name, c.full_name AS coordinator
+            FROM (SELECT ? AS uid) who
+            LEFT JOIN employee_organization e ON e.user_id=who.uid
+            LEFT JOIN organization_units u ON u.id=e.unit_id
+            LEFT JOIN organization_units p ON p.id=u.parent_id
+            LEFT JOIN organization_units b ON b.id=p.parent_id
+            LEFT JOIN organization_units j ON j.id=e.position_id
+            LEFT JOIN team_coordinators t ON t.team_id=u.id
+            LEFT JOIN team_members m ON m.member_id=who.uid
+            LEFT JOIN users c ON c.id=coalesce(t.coordinator_id,m.coordinator_id)
+              AND c.is_active=1 AND c.deleted_at IS NULL AND c.role_code='fld_coord'`,
+      args: [auth.user.id, auth.user.id,auth.user.id],
     }),
     getFeatures(auth.user.id),
     db.execute({sql:"SELECT id,state,reason FROM attendance_sync WHERE user_id=? AND state IN ('synced','review','rejected') ORDER BY received DESC LIMIT 100",args:[auth.user.id]}),
@@ -78,6 +93,7 @@ export async function GET(req: NextRequest) {
     status = "CHECKED_IN";
   }
 
+  const {cnt, ...organization} = unreadRes.rows[0];
   return NextResponse.json({
     server_time_wib: getWibIsoString(now),
     today_date: todayDate,
@@ -87,8 +103,9 @@ export async function GET(req: NextRequest) {
     history,
     receipts: receipts.rows,
     features: {...features, teamAccess: features.team && !!(await monitoringScope(auth.user.id,auth.user.role_code==="fld_coord"))},
-    unread_notifications_count: features.notifications ? Number(unreadRes.rows[0]?.cnt ?? 0) : 0,
+    unread_notifications_count: features.notifications ? Number(cnt ?? 0) : 0,
     user: {
+      organization,
       id: auth.user.id,
       employee_code: auth.user.employee_code,
       full_name: auth.user.full_name,

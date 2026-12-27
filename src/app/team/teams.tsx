@@ -242,7 +242,7 @@ export function Teams({
                       : "Belum ada koordinator"}
                   </p>
                   <div>
-                    <div className="flex -space-x-2 mb-2">
+                    <div className="flex flex-wrap items-center gap-2 mb-2">
                       {group.slice(0, 4).map((w) => (
                         <Avatar key={w.id} name={w.name} />
                       ))}
