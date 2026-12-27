@@ -1,97 +1,13 @@
-import fs from "node:fs";
-import path from "node:path";
-import crypto from "node:crypto";
-import { createClient } from "@libsql/client";
-import bcrypt from "bcryptjs";
-
-const args = process.argv.slice(2);
-const envArg = args.find((a) => a.startsWith("--env="))?.split("=")[1] || "dev";
-
-const envFileMap = {
-  dev: ".env.local",
-  prod: ".env.production",
-};
-
-const envFilename = envFileMap[envArg];
-if (!envFilename) {
-  console.error(`Unknown --env=${envArg}. Use --env=dev or --env=prod.`);
-  process.exit(1);
-}
-
-const envPath = path.resolve(process.cwd(), envFilename);
-if (!fs.existsSync(envPath)) {
-  console.error(
-    `File ${envFilename} tidak ditemukan di ${process.cwd()}.\nSalin dari ${envFilename}.example atau .env.example lalu isi kredensial Turso ${envArg.toUpperCase()}.`
-  );
-  process.exit(1);
-}
-
-function parseEnvFile(filePath) {
-  const content = fs.readFileSync(filePath, "utf8");
-  const result = {};
-  for (const rawLine of content.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith("#")) continue;
-    const eqIndex = line.indexOf("=");
-    if (eqIndex === -1) continue;
-    const key = line.slice(0, eqIndex).trim();
-    let val = line.slice(eqIndex + 1).trim();
-    if (
-      (val.startsWith('"') && val.endsWith('"')) ||
-      (val.startsWith("'") && val.endsWith("'"))
-    ) {
-      val = val.slice(1, -1);
-    }
-    result[key] = val;
-  }
-  return result;
-}
-
-const env = parseEnvFile(envPath);
-const url = env.TURSO_DATABASE_URL;
-const authToken = env.TURSO_AUTH_TOKEN || undefined;
-
-if (!url) {
-  console.error(`TURSO_DATABASE_URL kosong di ${envFilename}.`);
-  process.exit(1);
-}
-
-if (url.startsWith("libsql://") && !authToken) {
-  console.error(`TURSO_AUTH_TOKEN wajib diisi untuk koneksi libsql:// di ${envFilename}.`);
-  process.exit(1);
-}
-
-console.log(`[${envArg.toUpperCase()}] Connecting to ${url} (via ${envFilename})...`);
-
-const db = createClient({ url, authToken });
-
-const schemaPath = path.resolve(process.cwd(), "schema.sql");
-const schemaSql = fs.readFileSync(schemaPath, "utf8");
-
-await db.executeMultiple(schemaSql);
-console.log(`[${envArg.toUpperCase()}] Schema & indexes applied.`);
-
-const existing = await db.execute("SELECT COUNT(*) as cnt FROM users");
-const count = Number(existing.rows[0]?.cnt ?? 0);
-
-if (count === 0) {
-  const seedCode = (env.SEED_CUSTODIAN_CODE || "CUST-001").trim().toUpperCase();
-  const seedName = (env.SEED_CUSTODIAN_NAME || "System Custodian").trim();
-  const defaultPass = "jatim123";
-  const hash = await bcrypt.hash(defaultPass, 10);
-
-  await db.execute({
-    sql: `INSERT INTO users (id, employee_code, full_name, password_hash, role_code, is_first_login, is_active, created_by)
-          VALUES (?, ?, ?, ?, 'sys_custodian', 1, 1, 'SYSTEM')`,
-    args: [crypto.randomUUID(), seedCode, seedName, hash],
-  });
-
-  console.log(
-    `[${envArg.toUpperCase()}] Seeded initial System Custodian: ${seedCode} (password bawaan: ${defaultPass})`
-  );
-} else {
-  console.log(`[${envArg.toUpperCase()}] Users table already has ${count} user(s); skipping seed.`);
-}
-
-console.log(`[${envArg.toUpperCase()}] Done.`);
-process.exit(0);
+import fs from 'node:fs';
+import path from 'node:path';
+import pg from 'pg';
+import bcrypt from 'bcryptjs';
+import crypto from 'node:crypto';
+const envFile = process.argv.includes('--env=prod') ? '.env.production' : '.env.local';
+const values = Object.fromEntries(fs.readFileSync(path.resolve(envFile),'utf8').split(/\r?\n/).filter(x=>x&&!x.startsWith('#')).map(x=>{const i=x.indexOf('=');return [x.slice(0,i),x.slice(i+1)]}));
+const pool = new pg.Pool({connectionString: values.DATABASE_URL || 'postgresql://postgres@localhost:5432/absen'});
+const sql = fs.readFileSync('schema.sql','utf8').replace(/ COLLATE NOCASE/g,'').replace(/datetime\('now'\)/g,'CURRENT_TIMESTAMP');
+for (const statement of sql.split(/;\s*(?:\r?\n|$)/).map(s=>s.trim()).filter(Boolean)) await pool.query(statement);
+const count = Number((await pool.query('SELECT COUNT(*) AS cnt FROM users')).rows[0].cnt);
+if (!count) await pool.query(`INSERT INTO users (id,employee_code,full_name,password_hash,role_code,is_first_login,is_active,created_by) VALUES ($1,$2,$3,$4,'sys_custodian',1,1,'SYSTEM')`, [crypto.randomUUID(), values.SEED_CUSTODIAN_CODE||'CUST-001', values.SEED_CUSTODIAN_NAME||'System Custodian', await bcrypt.hash('jatim123',10)]);
+await pool.end(); console.log('PostgreSQL schema applied.');

@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   employee_code TEXT NOT NULL UNIQUE,
-  username TEXT COLLATE NOCASE,
+  username TEXT,
   full_name TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   role_code TEXT NOT NULL CHECK (role_code IN ('sys_custodian', 'web_admin', 'fld_office', 'fld_coord', 'fld_member')),
@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS users (
   is_active INTEGER NOT NULL DEFAULT 1,
   deleted_at TEXT,
   created_by TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS team_members (
@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS deleted_attendance_logs (
   check_out_tg_file_id TEXT,
   deleted_by TEXT NOT NULL,
   deleted_reason TEXT,
-  deleted_at TEXT NOT NULL DEFAULT (datetime('now'))
+  deleted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_deleted_attendance_date ON deleted_attendance_logs(deleted_at);
@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
   updated_by TEXT,
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS name_change_requests (
@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS name_change_requests (
   admin_note TEXT,
   reviewed_by TEXT,
   reviewed_at TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_name_req_user ON name_change_requests(user_id, created_at);
@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   category TEXT NOT NULL DEFAULT 'INFO' CHECK (category IN ('INFO', 'REMINDER', 'IMPORTANT', 'NAME_CHANGE')),
   target_type TEXT NOT NULL CHECK (target_type IN ('ALL', 'SELECTED')),
   created_by TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_notifications_created ON notifications(created_at);
@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS notification_targets (
 CREATE TABLE IF NOT EXISTS notification_reads (
   notification_id TEXT NOT NULL REFERENCES notifications(id),
   user_id TEXT NOT NULL REFERENCES users(id),
-  read_at TEXT NOT NULL DEFAULT (datetime('now'))
+  read_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   ,PRIMARY KEY (notification_id, user_id)
 );
 
@@ -158,7 +158,7 @@ CREATE TABLE IF NOT EXISTS employee_organization (
 
 CREATE TABLE IF NOT EXISTS mobile_roles (
   id TEXT PRIMARY KEY,
-  name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+  name TEXT NOT NULL UNIQUE,
   permissions TEXT NOT NULL,
   team_scope TEXT NOT NULL DEFAULT 'team',
   archived INTEGER NOT NULL DEFAULT 0

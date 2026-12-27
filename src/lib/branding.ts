@@ -24,7 +24,7 @@ export async function getBranding(): Promise<Branding> {
   return fromRows(await db.execute(selectBrand));
 }
 
-function fromRows(result: import("@libsql/client").ResultSet): Branding {
+function fromRows(result: { rows: Record<string, unknown>[] }): Branding {
   const values = new Map(result.rows.map((row) => [String(row.key), String(row.value)]));
   const updatedAt = result.rows.map((row) => String(row.updated_at || "")).sort().at(-1) || null;
   return {

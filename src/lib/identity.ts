@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
-import type { Client } from "@libsql/client";
+import type { getDb } from "./db";
+type Client = Awaited<ReturnType<typeof getDb>>;
 
 export function employeeId() {
   return String(randomInt(10_000_000_000)).padStart(10, "0");
