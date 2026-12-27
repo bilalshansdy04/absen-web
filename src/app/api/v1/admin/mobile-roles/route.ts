@@ -1,4 +1,5 @@
-import type { Transaction } from "@libsql/client";
+import type { getDb } from "../../../../../lib/db";
+type Transaction = Awaited<ReturnType<Awaited<ReturnType<typeof getDb>>["transaction"]>>;
 import { monitoringScope } from "@/lib/mobile-roles";
 import { getFeatures } from "@/lib/features";
 import { randomUUID } from "node:crypto";
